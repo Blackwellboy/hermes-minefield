@@ -44,6 +44,9 @@ class ClassificationResult:
     confidence: str
     observed_symptom: str
     rule: str = ""
+    # Plain-words query for the core symptom matcher, when the human-facing
+    # symptom carries counts or caveats that would pull the match off target.
+    trap_query: str = ""
 
 
 @dataclass(frozen=True)
@@ -193,6 +196,53 @@ def rule_not_dispatched(s: AnalysisSignals, ctx: RuleContext) -> ClassificationR
     )
 
 
+EMPTY_REPLY_MIN = 3
+
+
+def rule_empty_replies(s: AnalysisSignals, ctx: RuleContext) -> ClassificationResult | None:
+    n, total = s.api_empty_replies, s.api_responses
+    if n < EMPTY_REPLY_MIN or n * 2 < total:
+        return None
+    at_length = s.api_empty_at_length
+    if at_length * 2 >= n:
+        cause = (
+            "the model spent its whole token budget before writing an answer "
+            "(empty content at the token ceiling)."
+        )
+        action = (
+            "raise max_tokens or lower the thinking budget for this model, then "
+            "/minefield guide empty content at token ceiling."
+        )
+        symptom = (
+            f"{n} of {total} model replies were blank (empty content, no tool call); "
+            f"{at_length} stopped on finish_reason=length."
+        )
+        query = "model replies were blank: empty content at the token ceiling, finish_reason length."
+    else:
+        cause = (
+            "the server returned responses with no content and no tool call. Common causes: the answer "
+            "lands in the reasoning channel instead of content, or a reasoning/tool parser swallows it."
+        )
+        action = "run /minefield check on this endpoint (it probes where the answer lands), then /minefield guide empty replies."
+        symptom = (
+            f"{n} of {total} model replies were blank (empty content, no tool call; "
+            "finish_reason stop or unknown)."
+        )
+        query = "model replies were blank: empty content, finish_reason stop."
+    return _result(
+        "empty_replies",
+        classification=MODEL_SERVER_BUG,
+        severity=SEVERITY_HIGH,
+        likely_root_cause=cause,
+        recommended_action=action,
+        serving_failure=True,
+        is_engineering_bug=False,
+        confidence="MEDIUM",
+        observed_symptom=symptom,
+        trap_query=query,
+    )
+
+
 def rule_slow_model(s: AnalysisSignals, ctx: RuleContext) -> ClassificationResult | None:
     p95 = percentile(s.api_latency_ms, 0.95) if len(s.api_latency_ms) >= 3 else None
     t95 = percentile(s.api_ttft_ms, 0.95) if len(s.api_ttft_ms) >= 3 else None
@@ -288,6 +338,7 @@ RULES: tuple[Rule, ...] = (
     rule_tool_loop,
     rule_failure_storm,
     rule_not_dispatched,
+    rule_empty_replies,
     rule_slow_model,
     rule_quiet,
     rule_aligned,

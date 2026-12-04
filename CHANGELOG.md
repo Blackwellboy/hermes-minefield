@@ -8,6 +8,10 @@ Every pull request that changes the plugin, its tests or its docs adds a line he
 
 Implements `docs/IMPROVEMENT_PLAN.md` (review of 0.1.0 against Hermes 0.21.x). Status: experimental until the owner signs off Gate A on a real install.
 
+### Fixed: `wtf` no longer says PASS when every reply was empty (2026-12-04)
+- New rule `empty_replies` (before `slow_model`): at least 3 responses with `content_len == 0` and no tool call, making up half the window or more, is `MODEL_SERVER_BUG`, severity HIGH, verdict FAIL. Found on Hermes v0.23.6 against a vLLM-shaped lane whose stream put the answer only in reasoning deltas: Hermes printed "No reply … even after retries" while `wtf` reported `EXPECTED_BEHAVIOUR` / `PASS`.
+- The trap lookup for that rule uses a plain-words query, so it lands on trap 23 (answer in the reasoning channel) or, when most empty replies stopped on `finish_reason=length`, trap 12 (empty content at the token ceiling). Responses recorded without `content_len` stay unknown and never count. Four new rule fixtures.
+
 ### Changed: secret scan and ignore rules (2026-11-22)
 - CI gains a `secret-scan` job (checksum-pinned gitleaks, values redacted) over the commits in each push or pull request, with `.gitleaks.toml` allowlisting fake-credential fixtures. `.gitignore` gains rules for model weights, caches and secret/auth/session files. No plugin behaviour changes.
 

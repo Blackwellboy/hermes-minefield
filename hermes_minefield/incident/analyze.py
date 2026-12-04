@@ -33,7 +33,7 @@ def analyze_events(
     try:
         trap_matches = match_traps(
             classification=result.classification,
-            symptom=result.observed_symptom,
+            symptom=result.trap_query or result.observed_symptom,
             serving_failure=result.serving_failure,
             stack=stack_hint,
             model=model_hint,

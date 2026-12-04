@@ -1,0 +1,17 @@
+{
+  "about": "model keeps answering with empty content and no tool call (answer in the reasoning channel); seen live against a vLLM lane whose stream put the answer only in reasoning deltas",
+  "expected": {
+    "classification": "MODEL_SERVER_BUG",
+    "severity": "HIGH",
+    "rule": "empty_replies"
+  },
+  "events": [
+    {
+      "repeat": 6,
+      "each": [
+        {"type": "api.request"},
+        {"type": "api.response", "finish_reason": "stop", "content_len": 0, "wall_ms": 15.0, "ttft_ms": 13.0, "extra": {"tool_calls_requested": 0}}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "about": "responses without content_len (older recorder data) are unknown, not empty, so they never fire empty_replies",
+  "expected": {
+    "classification": "EXPECTED_BEHAVIOUR",
+    "rule": "aligned"
+  },
+  "events": [
+    {"repeat": 5, "type": "api.response", "finish_reason": "stop", "wall_ms": 20.0}
+  ]
+}
