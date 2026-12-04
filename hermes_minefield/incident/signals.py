@@ -58,6 +58,9 @@ class AnalysisSignals:
     api_latency_ms: list[float] = field(default_factory=list)
     api_ttft_ms: list[float] = field(default_factory=list)
     api_responses: int = 0
+    # Responses with no content and no tool call: the user got nothing back.
+    api_empty_replies: int = 0
+    api_empty_at_length: int = 0  # the subset that stopped on finish_reason=length
     guard_blocks: int | None = None  # None = not observable (older Hermes)
     interrupted_turns: int = 0
     event_count: int = 0
@@ -70,6 +73,18 @@ def _call_id(e: RecorderEvent) -> str | None:
 
 def _is_legacy_pre_prepare(e: RecorderEvent) -> bool:
     return bool(e.extra) and e.extra.get("phase") == "pre_tool_call"
+
+
+def _is_empty_reply(e: RecorderEvent) -> bool:
+    """A response that carried no text and asked for no tool.
+
+    Unknown is not empty: an event without ``content_len`` (older recorder data)
+    never counts, so missing metadata cannot become a finding.
+    """
+    if e.content_len is None or e.content_len > 0:
+        return False
+    tool_calls = e.extra.get("tool_calls_requested") if e.extra else None
+    return isinstance(tool_calls, int) and tool_calls == 0
 
 
 def _status_bucket(status: int | None) -> str:
@@ -104,6 +119,8 @@ def compute_signals(events: Sequence[RecorderEvent], *, now: float | None = None
     latency: list[float] = []
     ttft: list[float] = []
     api_responses = 0
+    empty_replies = 0
+    empty_at_length = 0
     guard_blocks = 0
     guard_observable = False
     interrupted = 0
@@ -153,6 +170,10 @@ def compute_signals(events: Sequence[RecorderEvent], *, now: float | None = None
             status_counts[_status_bucket(e.http_status)] += 1
         elif e.type == API_RESPONSE:
             api_responses += 1
+            if _is_empty_reply(e):
+                empty_replies += 1
+                if e.finish_reason == "length":
+                    empty_at_length += 1
             if e.wall_ms is not None:
                 latency.append(e.wall_ms)
             if e.ttft_ms is not None:
@@ -200,6 +221,8 @@ def compute_signals(events: Sequence[RecorderEvent], *, now: float | None = None
         api_latency_ms=latency,
         api_ttft_ms=ttft,
         api_responses=api_responses,
+        api_empty_replies=empty_replies,
+        api_empty_at_length=empty_at_length,
         guard_blocks=guard_blocks if guard_observable else None,
         interrupted_turns=interrupted,
         event_count=len(events),

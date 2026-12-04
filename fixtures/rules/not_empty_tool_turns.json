@@ -1,0 +1,12 @@
+{
+  "about": "empty content WITH a tool call is a normal tool turn, and a minority of empty replies is not a storm",
+  "expected": {
+    "classification": "EXPECTED_BEHAVIOUR",
+    "rule": "aligned"
+  },
+  "events": [
+    {"repeat": 5, "type": "api.response", "finish_reason": "tool_calls", "content_len": 0, "wall_ms": 20.0, "extra": {"tool_calls_requested": 1}},
+    {"repeat": 2, "type": "api.response", "finish_reason": "stop", "content_len": 0, "wall_ms": 20.0, "extra": {"tool_calls_requested": 0}},
+    {"repeat": 3, "type": "api.response", "finish_reason": "stop", "content_len": 120, "wall_ms": 20.0, "extra": {"tool_calls_requested": 0}}
+  ]
+}
