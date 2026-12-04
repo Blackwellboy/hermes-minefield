@@ -1,0 +1,11 @@
+{
+  "about": "empty content at the token ceiling: every empty reply stopped on finish_reason=length",
+  "expected": {
+    "classification": "MODEL_SERVER_BUG",
+    "rule": "empty_replies",
+    "likely_root_cause": "the model spent its whole token budget before writing an answer (empty content at the token ceiling)."
+  },
+  "events": [
+    {"repeat": 4, "type": "api.response", "finish_reason": "length", "content_len": 0, "wall_ms": 900.0, "extra": {"tool_calls_requested": 0}}
+  ]
+}

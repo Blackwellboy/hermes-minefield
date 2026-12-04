@@ -70,6 +70,7 @@ The rules are evaluated in priority order (details in [docs/CLASSIFICATION.md](d
 - consecutive identical calls with the **same arguments and the same result**, ≥ 5 in a row → `AGENT_TOOL_LOOP`
 - one tool failing repeatedly → `TOOL_BUG`
 - model-emitted tool calls that were never dispatched → `HERMES_UI_ORCHESTRATION`
+- the model keeps replying with nothing (empty content, no tool call, in at least half the responses) → `MODEL_SERVER_BUG`, with the matching trap (12 at the token ceiling, otherwise 23)
 - very slow responses (p95 latency or time-to-first-token) → `PERFORMANCE_CONTENTION`
 - nothing happened → `UNKNOWN`; everything lined up → `EXPECTED_BEHAVIOUR` (`PASS`)
 

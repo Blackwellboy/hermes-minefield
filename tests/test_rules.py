@@ -73,3 +73,22 @@ def test_streak_signal_value():
     _, events = load("tool_loop_idempotent")
     s = compute_signals(events)
     assert (s.longest_streak, s.streak_tool) == (6, "read_file")
+
+
+def test_empty_replies_query_reaches_the_right_trap():
+    """The plain-words query, not the counted symptom line, is what reaches the matcher."""
+    pytest.importorskip("minefield.api")
+    from hermes_minefield.incident.trap_match import match_traps
+
+    for name, trap in (("empty_replies", "23"), ("empty_replies_at_length", "12")):
+        _, events = load(name)
+        result = classify(compute_signals(events))
+        assert result.trap_query and result.trap_query != result.observed_symptom
+        matches = match_traps(
+            classification=result.classification,
+            symptom=result.trap_query,
+            serving_failure=result.serving_failure,
+            limit=3,
+        )
+        ids = [str(m.get("trap_id") or m.get("id")) for m in matches]
+        assert trap in ids, f"{name}: expected trap {trap} in {ids}"
