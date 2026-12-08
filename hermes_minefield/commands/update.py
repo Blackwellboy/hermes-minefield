@@ -143,16 +143,32 @@ def _remote() -> dict[str, Any]:
     return out
 
 
-def _vkey(v: str) -> tuple[int, ...]:
-    """Release part of a version ("0.2.1+f4db58fb" -> (0, 2, 1)); enough to order PyPI releases."""
-    head = v.split("+", 1)[0]
+def _vkey(v: str) -> tuple[tuple[int, ...], int]:
+    """(release, is_final) for ordering PyPI versions without `packaging`.
+
+    "0.2.1+f4db58fb" -> ((0, 2, 1), 1); "0.2.2rc1" -> ((0, 2, 2), 0), which sorts below
+    "0.2.2" and above "0.2.1". Each dot part is read up to its first non-digit, so a
+    pre-release suffix is never glued onto the number ("2rc1" is 2, not 21).
+    """
+    head = v.split("+", 1)[0].strip().lower()
     parts: list[int] = []
+    final = 1
     for p in head.split("."):
-        digits = "".join(ch for ch in p if ch.isdigit())
+        digits = ""
+        for ch in p:
+            if not ch.isdigit():
+                break
+            digits += ch
         if not digits:
+            final = 0 if p[:1].isalpha() and not p.startswith("post") else final
             break
         parts.append(int(digits))
-    return tuple(parts)
+        rest = p[len(digits) :]
+        if rest:
+            if not rest.startswith(("post", "-post")):
+                final = 0
+            break
+    return tuple(parts), final
 
 
 def _core_command(spec: str, python: str) -> list[str] | None:
@@ -169,7 +185,14 @@ def _plan(plugin: dict[str, Any], core: dict[str, Any], from_main: bool) -> tupl
     steps: list[list[str]] = []
     notes: list[str] = []
     if plugin.get("git"):
-        if plugin.get("clean"):
+        if plugin.get("branch") == "HEAD":
+            # Installed pinned to a release commit (README: --ref <sha>): there is no branch
+            # to pull, and a failing pull must not stop the core upgrade below.
+            notes.append(
+                "plugin checkout is pinned to a commit (detached HEAD): not pulled; reinstall "
+                "with a newer --ref, or check out a newer release commit, to update the plugin itself"
+            )
+        elif plugin.get("clean"):
             steps.append(["git", "-C", plugin["dir"], "pull", "--ff-only"])
         else:
             notes.append("plugin checkout has local changes: not pulled (commit or stash them first)")
