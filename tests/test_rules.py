@@ -84,3 +84,40 @@ def test_api_errors_never_produce_aligned_pass():
         result = classify(compute_signals(events))
         assert result.rule != "aligned", status
         assert incident_verdict(result.classification, len(events))[0] != "PASS", status
+
+
+def _signals(**kw):
+    from hermes_minefield.incident.signals import AnalysisSignals
+
+    base = dict(
+        prepared_by_tool={},
+        executed_by_tool={},
+        requested_by_tool={},
+        equivalent_executed={},
+        total_prepared=0,
+        total_executed=0,
+        total_api_errors=0,
+        window_seconds=60.0,
+        dominant_tool=None,
+    )
+    base.update(kw)
+    return AnalysisSignals(**base)
+
+
+def test_failure_storm_not_hidden_by_tool_with_more_raw_failures():
+    # NEON 4.7: A failed 6/100, B failed 5/5. Only A was tested before.
+    s = _signals(
+        executed_by_tool={"a": 100, "b": 5},
+        total_executed=105,
+        failed_by_tool={"a": 6, "b": 5},
+        total_failed=11,
+    )
+    r = rules.rule_failure_storm(s, rules.RuleContext())
+    assert r is not None and "`b` failed 5 of 5" in r.likely_root_cause
+
+
+def test_slow_model_reports_ttft_sample_count():
+    s = _signals(api_ttft_ms=[25_000.0] * 3, api_responses=3)
+    r = rules.rule_slow_model(s, rules.RuleContext())
+    assert r is not None and "over 3 responses" in r.observed_symptom
+    assert "over 0 responses" not in r.observed_symptom

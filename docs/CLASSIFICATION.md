@@ -10,7 +10,7 @@ Implemented in `hermes_minefield/incident/rules.py`, one pure function per rule.
 | 4 | `client_errors` | ≥ 3 HTTP 4xx other than 401/403/429 (400 unrenderable template, 404 wrong model, 413/422 context overflow) | `CONFIGURATION_ERROR` | MEDIUM | FAIL |
 | 5 | `tool_hang` | a `tool.requested` with no matching `tool.executed` (by call id) for > 120 s | `TOOL_BUG` | MEDIUM | FAIL |
 | 6 | `tool_loop` | longest **consecutive** run, per session, of `tool.executed` with identical (tool, args, result) ≥ `loop_streak_threshold` (5). Pollers (`process_manage`, `*_poll`, `*_get_result`) are exempt | `AGENT_TOOL_LOOP` | HIGH (confidence HIGH for idempotent tools, MEDIUM otherwise) | FAIL |
-| 7 | `failure_storm` | one tool failed ≥ 5 times, and ≥ 50% of its executions | `TOOL_BUG` | MEDIUM | FAIL |
+| 7 | `failure_storm` | some tool failed ≥ 5 times, and ≥ 50% of its executions (the one with most failures among those that qualify) | `TOOL_BUG` | MEDIUM | FAIL |
 | 8 | `not_dispatched` | ≥ 10 prepared with ≤ max(2, 15%) dispatched, or ≥ 5 prepared call ids never dispatched | `HERMES_UI_ORCHESTRATION` | ANNOYING / MEDIUM | FAIL |
 | 9 | `slow_model` | ≥ 3 responses with p95 latency > 60 s or p95 TTFT > 20 s | `PERFORMANCE_CONTENTION` | LOW | FAIL |
 | 10 | `quiet` | no tool or API activity at all | `UNKNOWN` | LOW | UNKNOWN |
