@@ -38,13 +38,19 @@ def run_scan(*, paths: list[str] | None = None, surface: str = "cli") -> dict[st
         msg = NEEDS_NEWER_CORE.format(what="static scanner")
         return {"ok": False, "verdict": V.UNKNOWN, "text": msg + "\n\n" + V.line(V.UNKNOWN, "not run")}
 
+    home = str(hermes_home())
+
+    def shown(text: str) -> str:
+        # Chat output can be shared: show the Hermes home as $HERMES_HOME, not the user's path.
+        return text.replace(home, "$HERMES_HOME") if surface != "cli" else text
+
     report = scan(targets)
     if not report.get("accepted_paths"):
         return {
             "ok": False,
             "verdict": V.UNKNOWN,
-            "text": f"minefield: nothing readable at {', '.join(targets)}\n\n"
-            f"{V.line(V.UNKNOWN, 'nothing scanned')}",
+            "text": shown(f"minefield: nothing readable at {', '.join(targets)}\n\n")
+            + V.line(V.UNKNOWN, "nothing scanned"),
         }
     titles = {
         e["id"]: {"title": e["title"], "source_path": e["source_path"]} for e in load_registry()["entries"]
@@ -55,5 +61,5 @@ def run_scan(*, paths: list[str] | None = None, surface: str = "cli") -> dict[st
         "scanned": targets,
         "accepted_paths": report.get("accepted_paths"),
         "findings": len(report.get("findings") or []),
-        "text": render_scan(report, titles, stream=io.StringIO()).rstrip(),
+        "text": shown(render_scan(report, titles, stream=io.StringIO()).rstrip()),
     }

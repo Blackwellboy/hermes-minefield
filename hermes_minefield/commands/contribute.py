@@ -279,7 +279,9 @@ def run_contribute(
         try:
             env: dict[str, Any] = {}
             try:
-                t = resolve_target()
+                # Config only: building a local draft must not touch the network (Hermes's
+                # runtime resolution can probe /models or refresh OAuth tokens).
+                t = resolve_target(use_hermes_runtime=False)
                 env = {"model": t.model, "provider": t.provider, "base_url": t.base_url}
             except Exception:
                 pass
@@ -362,7 +364,8 @@ def run_contribute(
                     user_selected=user_selected,
                 )
         except Exception as e:
-            lines.append(f"\nGitHub draft failed: {type(e).__name__}: {e}")
+            # Class name only: exception text can carry paths and chats can be shared.
+            lines.append(f"\nGitHub draft failed: {type(e).__name__}")
             result["ok"] = False
 
     result["text"] = "\n".join(lines)

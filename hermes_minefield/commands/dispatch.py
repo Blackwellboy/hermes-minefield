@@ -17,6 +17,7 @@ from typing import Any
 
 from .. import verdict as V
 from ..cache import clear_cache
+from ..config import DEFAULT_LITE_MAX_REQUESTS
 from . import menu
 from .check import run_check
 from .contribute import run_contribute
@@ -145,6 +146,15 @@ def run_command(args: Any, *, surface: str = "cli") -> dict[str, Any]:
     if cmd == "status":
         return _guard(run_status, base_url=g("base_url"), model=g("model"))
     if cmd in {"check", "preflight"}:
+        mr = g("max_requests")
+        if surface == "slash" and mr is not None and int(mr) > DEFAULT_LITE_MAX_REQUESTS:
+            # Anyone in a gateway room can type this; Lite stays Lite from chat.
+            return {
+                "ok": False,
+                "verdict": V.UNKNOWN,
+                "text": f"minefield: --max-requests is capped at {DEFAULT_LITE_MAX_REQUESTS} in chat "
+                "(use /minefield doctor for more, or the terminal)",
+            }
         return _guard(
             run_check,
             base_url=g("base_url"),
@@ -160,6 +170,7 @@ def run_command(args: Any, *, surface: str = "cli") -> dict[str, Any]:
             model=g("model"),
             yes=bool(g("yes", False)),
             max_requests=g("max_requests"),
+            always_confirm=surface == "slash",
         )
     if cmd in {"wtf", "incident"}:
         return _guard(run_wtf, window=g("window"), session=g("session"), save=g("save"))

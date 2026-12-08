@@ -232,7 +232,7 @@ def run_update(
         traps = f", {core['traps']} traps" if core.get("traps") is not None else ""
         lines.append(f"  core    {CORE_DIST} {core['version']}{traps}")
     else:
-        lines.append(f"  core    not installed in this Python ({sys.executable})")
+        lines.append(f"  core    not installed in this Python ({_show([sys.executable])})")
     if core.get("hermes_pm"):
         lines.append("          (in a Hermes-managed plugin environment)")
 
