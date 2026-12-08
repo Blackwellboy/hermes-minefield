@@ -101,6 +101,35 @@ def test_tampered_draft_is_refused(loop_incident, github):
     assert fake.requests == []
 
 
+@pytest.mark.parametrize(
+    "edit",
+    [
+        {"target_repo": "attacker/elsewhere", "user_selected_repo": True},
+        {"user_selected_repo": True},
+        {"target_repo": "Blackwellboy/model-serving-minefield"},
+    ],
+)
+def test_draft_with_edited_target_is_refused(loop_incident, github, edit):
+    # The digest covers where the draft goes, not only its text (NEON 4.1).
+    preview = _draft(loop_incident)
+    path = drafts_dir() / f"{preview['draft_id']}.json"
+    data = json.loads(path.read_text())
+    data.update(edit)
+    path.write_text(json.dumps(data))
+    fake = github()
+    out = run_contribute(submit_draft=preview["draft_id"], approve=True, dry_run=False)
+    assert out["ok"] is False and "sha256 mismatch" in out["text"]
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize("payload", ["[1, 2]", '"x"', "3", '{"title": 1, "bogus_only": 2}'])
+def test_non_object_draft_is_corrupt_not_a_crash(loop_incident, payload):
+    preview = _draft(loop_incident)
+    (drafts_dir() / f"{preview['draft_id']}.json").write_text(payload)
+    out = run_contribute(submit_draft=preview["draft_id"], approve=True)
+    assert out["ok"] is False and ("corrupt" in out["text"] or "mismatch" in out["text"])
+
+
 @pytest.mark.parametrize("bad", ["../../etc/passwd", "draft-1-../x", "nope"])
 def test_bad_draft_ids_are_rejected(tmp_hermes_home, bad):
     assert run_contribute(submit_draft=bad, approve=True)["ok"] is False
