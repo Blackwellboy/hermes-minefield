@@ -116,6 +116,22 @@ def run_check(
         }
 
     summary_dict = outcome.summary
+    if outcome.verdict == V.UNKNOWN:
+        # Inconclusive results are not cached: the next check should try again, not serve
+        # "UNKNOWN" for the whole cache TTL.
+        text = render_lite_summary(
+            summary_dict, requests=outcome.requests_executed, fingerprint_short=fp.short()
+        )
+        return {
+            "ok": True,
+            "cached": False,
+            "verdict": outcome.verdict,
+            "fingerprint": fp.short(),
+            "text": f"{text}\n\n{V.line(outcome.verdict, outcome.reason)} (not cached)",
+            "requests_executed": outcome.requests_executed,
+            "request_budget": outcome.request_budget,
+            "summary": summary_dict,
+        }
     put_entry(
         CacheEntry(
             fingerprint=fp.key,

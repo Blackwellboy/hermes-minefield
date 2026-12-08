@@ -5,10 +5,25 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from ..incident.store import list_incidents, load_incident
+from ..incident.store import list_incidents, load_incident, update_incident_status
 from ..issues.github_client import refresh_issue_status
 
 _GH_REF = re.compile(r"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d+)")
+
+
+_REFRESHED_STATES = frozenset({"OPEN", "CLOSED", "FIXED"})
+
+
+def _apply_refresh(incident_id: str, status: str, mapped: str) -> str:
+    """Show and persist a refreshed GitHub state, so `prune` and `contribute` see it too.
+
+    UNKNOWN (GitHub unreachable) never overwrites what was stored.
+    """
+    if mapped not in _REFRESHED_STATES:
+        return status
+    if mapped != status:
+        update_incident_status(incident_id, mapped)
+    return mapped
 
 
 def run_issues(
@@ -37,12 +52,7 @@ def run_issues(
                 ref = refresh_issue_status(repo=gh["repo"], number=int(gh["number"]))
                 mapped = ref.get("status") or "UNKNOWN"
                 # closed not assumed fixed
-                if mapped == "CLOSED":
-                    status = "CLOSED"
-                elif mapped == "FIXED":
-                    status = "FIXED"
-                elif mapped == "OPEN":
-                    status = "OPEN"
+                status = _apply_refresh(iid, status, mapped)
                 gh_line = f"{gh_line} [{mapped}]"
         elif isinstance(gh, str):
             gh_line = gh
@@ -51,8 +61,7 @@ def run_issues(
                 ref = refresh_issue_status(repo=m.group(1), number=int(m.group(2)))
                 mapped = ref.get("status") or "UNKNOWN"
                 gh_line = f"{gh} [{mapped}]"
-                if mapped == "CLOSED":
-                    status = "CLOSED"
+                status = _apply_refresh(iid, status, mapped)
 
         trap = "—"
         matches = full.get("known_trap_matches") or []
