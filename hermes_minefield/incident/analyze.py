@@ -89,7 +89,7 @@ def analyze_events(
             "api_p95_ms": percentile(signals.api_latency_ms, 0.95),
             "ttft_p95_ms": percentile(signals.api_ttft_ms, 0.95),
         },
-        errors=[],
+        errors=[f"api_status:{k}x{v}" for k, v in sorted(signals.api_status_counts.items())],
         classification=result.classification,
         severity=result.severity,
         known_trap_matches=trap_matches,

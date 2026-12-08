@@ -110,6 +110,44 @@ def rule_server_errors(s: AnalysisSignals, ctx: RuleContext) -> ClassificationRe
     )
 
 
+def rule_client_errors(s: AnalysisSignals, ctx: RuleContext) -> ClassificationResult | None:
+    n = s.api_status_counts.get("4xx", 0)
+    if n < 3:
+        return None
+    return _result(
+        "client_errors",
+        classification=CONFIGURATION_ERROR,
+        severity=SEVERITY_MEDIUM,
+        likely_root_cause=(
+            "the model endpoint rejected requests as invalid (HTTP 4xx other than 401/403/429): "
+            "wrong model name, context overflow, or a chat template it cannot render."
+        ),
+        recommended_action="check the model name and context length; run /minefield check on the endpoint.",
+        serving_failure=True,
+        is_engineering_bug=False,
+        confidence="MEDIUM",
+        observed_symptom=f"{n} API requests rejected with a 4xx status.",
+    )
+
+
+def rule_some_api_errors(s: AnalysisSignals, ctx: RuleContext) -> ClassificationResult | None:
+    """API errors below every storm threshold: not an anomaly we can name, but not clean either."""
+    if not s.total_api_errors:
+        return None
+    statuses = ", ".join(f"{k}x{v}" for k, v in sorted(s.api_status_counts.items())) or "unknown status"
+    return _result(
+        "some_api_errors",
+        classification=UNKNOWN,
+        severity=SEVERITY_LOW,
+        likely_root_cause="a few API errors, below the thresholds of the error rules above.",
+        recommended_action="capture another sample (/minefield wtf 10m); run /minefield check if it recurs.",
+        serving_failure=False,
+        is_engineering_bug=False,
+        confidence="LOW",
+        observed_symptom=f"{s.total_api_errors} API error(s) ({statuses}), {s.api_responses} response(s).",
+    )
+
+
 def rule_tool_hang(s: AnalysisSignals, ctx: RuleContext) -> ClassificationResult | None:
     if not s.hung_by_tool:
         return None
@@ -234,6 +272,9 @@ def rule_quiet(s: AnalysisSignals, ctx: RuleContext) -> ClassificationResult | N
 
 
 def rule_aligned(s: AnalysisSignals, ctx: RuleContext) -> ClassificationResult | None:
+    if s.total_api_errors:
+        # Never call a window with API errors "no errors" / PASS.
+        return None
     tool = s.dominant_tool or "tool"
     if s.total_requested:
         # Every dispatched call finished (or is still in flight, not hung).
@@ -284,12 +325,14 @@ RULES: tuple[Rule, ...] = (
     rule_auth_failure,
     rule_rate_limited,
     rule_server_errors,
+    rule_client_errors,
     rule_tool_hang,
     rule_tool_loop,
     rule_failure_storm,
     rule_not_dispatched,
     rule_slow_model,
     rule_quiet,
+    rule_some_api_errors,
     rule_aligned,
 )
 

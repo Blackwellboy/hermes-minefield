@@ -1,0 +1,19 @@
+{
+  "about": ">=3 HTTP 4xx other than 401/403/429 (bad model name, context overflow, unrenderable template)",
+  "expected": {
+    "classification": "CONFIGURATION_ERROR",
+    "severity": "MEDIUM",
+    "rule": "client_errors"
+  },
+  "events": [
+    {
+      "repeat": 2,
+      "type": "api.error",
+      "http_status": 400
+    },
+    {
+      "type": "api.error",
+      "http_status": 422
+    }
+  ]
+}

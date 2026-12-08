@@ -79,6 +79,8 @@ def _status_bucket(status: int | None) -> str:
         return str(status)
     if 500 <= status <= 599:
         return "5xx"
+    if 400 <= status <= 499:
+        return "4xx"
     return "other"
 
 
