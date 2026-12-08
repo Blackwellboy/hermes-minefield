@@ -246,3 +246,26 @@ def test_contribute_draft_resolves_target_offline(loop_incident, monkeypatch):
     monkeypatch.setattr("hermes_minefield.commands.contribute.resolve_target", fake_resolve)
     run_contribute(incident_id=loop_incident, github=True)
     assert seen.get("use_hermes_runtime") is False
+
+
+def test_issues_refresh_persists_state_and_index_shows_it(loop_incident, github):
+    # NEON 4.14: the refreshed state was only displayed, so prune could never clean up
+    # closed linked incidents, and the index kept the save-time status.
+    from hermes_minefield.incident.store import list_incidents
+
+    preview = _draft(loop_incident)
+    github({"html_url": f"https://github.com/{REPO}/issues/42"}, {"state": "closed", "title": "t"})
+    run_contribute(submit_draft=preview["draft_id"], approve=True, dry_run=False)
+    row = next(r for r in list_incidents() if r["incident_id"] == loop_incident)
+    assert row["status"] == "SUBMITTED" and row["github"]["number"] == 42
+    run_issues(refresh=True)
+    assert load_incident(loop_incident)["status"] == "CLOSED"
+    assert next(r for r in list_incidents() if r["incident_id"] == loop_incident)["status"] == "CLOSED"
+
+
+def test_unreachable_refresh_keeps_the_stored_status(loop_incident, github):
+    preview = _draft(loop_incident)
+    github({"html_url": f"https://github.com/{REPO}/issues/42"}, OSError("offline"))
+    run_contribute(submit_draft=preview["draft_id"], approve=True, dry_run=False)
+    run_issues(refresh=True)
+    assert load_incident(loop_incident)["status"] == "SUBMITTED"

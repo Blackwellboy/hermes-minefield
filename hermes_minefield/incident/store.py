@@ -84,9 +84,18 @@ def list_incidents(limit: int = 50) -> list[dict[str, Any]]:
     out = []
     for line in lines[-limit:]:
         try:
-            out.append(json.loads(line))
+            row = json.loads(line)
         except Exception:
             continue
+        # The index row is a snapshot from when the incident was saved; status and the
+        # GitHub link change later (update_incident_status), so take them from the file.
+        full = load_incident(str(row.get("incident_id") or "")) if isinstance(row, dict) else None
+        if full:
+            for key in ("status", "github"):
+                if key in full:
+                    row[key] = full[key]
+        if isinstance(row, dict):
+            out.append(row)
     out.reverse()
     return out
 

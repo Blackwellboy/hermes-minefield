@@ -150,6 +150,8 @@ def test_inconclusive_only_is_unknown(configured, monkeypatch):
         monkeypatch, FakeResult(), FakeSummary(findings=(FakeFinding("INCONCLUSIVE"),), inconclusive_count=1)
     )
     assert run_check()["verdict"] == V.UNKNOWN
+    # NEON 4.14: an UNKNOWN result is not cached for the TTL; the next check runs again.
+    assert get_entry(cache_key()) is None
 
 
 @dataclass
