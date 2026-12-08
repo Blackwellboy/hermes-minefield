@@ -16,7 +16,8 @@ from hermes_minefield.incident.store import load_incident
 from hermes_minefield.paths import drafts_dir
 from hermes_minefield.recorder.events import TOOL_EXECUTED, RecorderEvent
 
-REPO = "NousResearch/hermes-agent"
+# A loop incident is Hermes-side and gets no automatic target; the user picks the trap kind.
+REPO = "Blackwellboy/model-serving-minefield"
 
 
 @pytest.fixture()
@@ -57,7 +58,7 @@ def github(monkeypatch):
 
 
 def _draft(incident_id):
-    out = run_contribute(incident_id=incident_id, github=True)
+    out = run_contribute(incident_id=incident_id, github=True, kind="trap")
     assert out["target_repo"] == REPO, out["text"]
     return out
 
@@ -106,7 +107,7 @@ def test_tampered_draft_is_refused(loop_incident, github):
     [
         {"target_repo": "attacker/elsewhere", "user_selected_repo": True},
         {"user_selected_repo": True},
-        {"target_repo": "Blackwellboy/model-serving-minefield"},
+        {"target_repo": "ggml-org/llama.cpp"},
     ],
 )
 def test_draft_with_edited_target_is_refused(loop_incident, github, edit):
@@ -175,7 +176,7 @@ def test_remote_dedupe_is_off_by_default(loop_incident, github):
 
 def test_remote_dedupe_prints_exactly_what_it_sends(loop_incident, github):
     fake = github({"items": [{"number": 7, "title": "loop in read_file", "state": "open", "html_url": "u"}]})
-    out = run_contribute(incident_id=loop_incident, github=True, remote_dedupe=True)
+    out = run_contribute(incident_id=loop_incident, github=True, kind="trap", remote_dedupe=True)
     terms = out["remote_dedupe"]["terms"]
     assert f"Searching GitHub ({REPO}) for these sanitized terms: {' '.join(terms)}" in out["text"]
     q = urllib.parse.parse_qs(urllib.parse.urlsplit(fake.requests[0].full_url).query)["q"][0]
@@ -185,7 +186,7 @@ def test_remote_dedupe_prints_exactly_what_it_sends(loop_incident, github):
 
 def test_remote_dedupe_failure_is_not_an_error(loop_incident, github):
     github(TimeoutError())
-    out = run_contribute(incident_id=loop_incident, github=True, remote_dedupe=True)
+    out = run_contribute(incident_id=loop_incident, github=True, kind="trap", remote_dedupe=True)
     assert out["ok"] is True and "(remote dedupe unavailable)" in out["text"]
 
 
@@ -228,7 +229,7 @@ def test_one_shot_github_submit_only_previews(loop_incident, github):
     # NEON 4.11: --github --i-approve-submit --submit in one command sent an issue the
     # user had never seen. The real send needs --submit-draft on the previewed draft.
     fake = github({"html_url": f"https://github.com/{REPO}/issues/7"})
-    out = run_contribute(incident_id=loop_incident, github=True, approve=True, dry_run=False)
+    out = run_contribute(incident_id=loop_incident, github=True, kind="trap", approve=True, dry_run=False)
     assert fake.requests == []
     assert out["submit"]["submitted"] is False
     assert f"--submit-draft {out['draft_id']}" in out["text"]
@@ -244,7 +245,7 @@ def test_contribute_draft_resolves_target_offline(loop_incident, monkeypatch):
         raise ValueError("no target")
 
     monkeypatch.setattr("hermes_minefield.commands.contribute.resolve_target", fake_resolve)
-    run_contribute(incident_id=loop_incident, github=True)
+    run_contribute(incident_id=loop_incident, github=True, kind="trap")
     assert seen.get("use_hermes_runtime") is False
 
 
@@ -269,3 +270,89 @@ def test_unreachable_refresh_keeps_the_stored_status(loop_incident, github):
     run_contribute(submit_draft=preview["draft_id"], approve=True, dry_run=False)
     run_issues(refresh=True)
     assert load_incident(loop_incident)["status"] == "SUBMITTED"
+
+
+# --- catalog readiness: credentials, chat gate, local markdown drafts -------------------
+
+
+def test_public_reads_never_send_credentials(loop_incident, github):
+    from hermes_minefield.issues import github_client as G
+
+    fake = github({"items": []}, {"state": "open", "title": "t"})
+    G.search_issues(repo=REPO, terms=["loop"], token="explicit")
+    G.refresh_issue_status(repo=REPO, number=1, token="explicit")
+    assert len(fake.requests) == 2
+    assert all(not r.has_header("Authorization") for r in fake.requests)
+
+
+def test_token_is_explicit_github_token_only(monkeypatch):
+    from hermes_minefield.issues import github_client as G
+
+    assert not hasattr(G, "_gh_cli_token")
+    monkeypatch.setenv("GH_TOKEN", "from-gh-cli-env")
+    assert G.github_token() is None
+    monkeypatch.setenv("GITHUB_TOKEN", "explicit")
+    assert G.github_token() == "explicit"
+    assert G.github_token("arg") == "arg"
+
+
+def test_submit_without_token_says_how(loop_incident, github):
+    preview = _draft(loop_incident)
+    fake = github()
+    import os
+
+    os.environ.pop("GITHUB_TOKEN", None)
+    out = run_contribute(submit_draft=preview["draft_id"], approve=True, dry_run=False)
+    assert out["submit"]["error"] == "missing_github_token"
+    assert "GITHUB_TOKEN" in out["text"] and "gh auth" not in out["text"]
+    assert fake.requests == []
+
+
+def test_draft_is_also_saved_as_markdown_with_versions(loop_incident):
+    from pathlib import Path
+
+    from hermes_minefield.version import __version__
+
+    out = _draft(loop_incident)
+    md = Path(out["markdown_path"])
+    assert md.parent == drafts_dir() and md.name == f"{out['draft_id']}.md"
+    text = md.read_text()
+    assert f"# {json.loads((drafts_dir() / (out['draft_id'] + '.json')).read_text())['title']}" in text
+    assert out["draft_body"] in text
+    for key in ('"hermes"', '"hermes_minefield"', '"model_serving_minefield"', '"python"', '"os"'):
+        assert key in out["draft_body"]
+    assert f'"hermes_minefield": "{__version__}"' in out["draft_body"]
+    assert "markdown:    $HERMES_HOME/" in out["text"]
+
+
+def test_chat_github_draft_is_refused_and_writes_nothing(loop_incident, tmp_hermes_home):
+    from hermes_minefield.paths import candidates_dir
+
+    before = sorted(p.name for p in candidates_dir().glob("*")) + sorted(
+        p.name for p in drafts_dir().glob("*")
+    )
+    out = slash_result(f"contribute --incident {loop_incident} --github --kind trap")
+    assert out["ok"] is False and out["error"] == "blocked:chat_draft_disabled"
+    assert f"hermes minefield contribute --github --incident {loop_incident}" in out["text"]
+    after = sorted(p.name for p in candidates_dir().glob("*")) + sorted(
+        p.name for p in drafts_dir().glob("*")
+    )
+    assert after == before
+
+
+def test_chat_github_draft_when_enabled_has_no_base_url(loop_incident, tmp_hermes_home):
+    (tmp_hermes_home / "config.yaml").write_text(
+        "model:\n  default: m\n  provider: custom\n  base_url: http://gpu.corp.example:8000/v1\n"
+        "plugins:\n  entries:\n    hermes-minefield:\n      settings:\n        allow_submit_from_chat: true\n"
+    )
+    out = slash_result(f"contribute --incident {loop_incident} --github --kind trap")
+    assert out["ok"] is True, out["text"]
+    assert "base_url" not in out["draft_body"] and "8000" not in out["text"]
+    cli = run_contribute(incident_id=loop_incident, github=True, kind="trap")
+    assert '"base_url": "http://[host]:8000/v1"' in cli["draft_body"]
+
+
+def test_chat_json_hides_the_hermes_home(loop_incident, tmp_hermes_home):
+    out = slash_result(f"contribute --incident {loop_incident} --json")
+    assert str(tmp_hermes_home) not in out["text"]
+    assert "$HERMES_HOME" in out["text"]

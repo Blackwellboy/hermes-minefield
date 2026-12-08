@@ -43,7 +43,7 @@ USAGE = (
     "  /minefield incident [2m]\n"
     "  /minefield contribute [--incident ID] [--github --repo owner/name]\n"
     "  /minefield issues [--refresh]\n"
-    "  /minefield update [--check]        (installing: hermes minefield update --yes)\n"
+    "  /minefield update                  (versions; update with: hermes plugins update hermes-minefield)\n"
     "  /minefield prune [--older-than 30d] [--dry-run]\n"
     "  /minefield clear-cache\n"
 )
@@ -197,13 +197,7 @@ def run_command(args: Any, *, surface: str = "cli") -> dict[str, Any]:
     if cmd == "scan":
         return _guard(run_scan, paths=g("paths"), surface=surface)
     if cmd == "update":
-        return _guard(
-            run_update,
-            check=bool(g("check", False)),
-            yes=bool(g("yes", False)),
-            from_main=bool(g("from_main", False)),
-            surface=surface,
-        )
+        return _guard(run_update)
     if cmd == "clear-cache":
         return _guard(_clear_cache)
     if cmd == "prune":
@@ -239,8 +233,23 @@ def slash_result(raw_args: str) -> dict[str, Any]:
     if getattr(args, "json", False):
         from .cli import to_json
 
-        return {**result, "text": to_json(result)}
+        return {**result, "text": _hide_home(to_json(result))}
     return result
+
+
+def _hide_home(text: str) -> str:
+    """Chat output can be shared: the Hermes home shows as $HERMES_HOME, not the user's path.
+
+    ``--json`` carries saved-file paths (drafts, candidates, scanned files); the human text
+    already shows them relative to $HERMES_HOME.
+    """
+    from ..paths import hermes_home
+
+    home = str(hermes_home())
+    for form in {home, home.replace("\\", "\\\\")}:  # as written, and JSON-escaped (Windows)
+        if form:
+            text = text.replace(form, "$HERMES_HOME")
+    return text
 
 
 def handle_slash(raw_args: str) -> str:

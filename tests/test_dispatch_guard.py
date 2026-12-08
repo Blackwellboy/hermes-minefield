@@ -163,3 +163,13 @@ def test_status_does_not_echo_exception_text(tmp_hermes_home, monkeypatch):
 def test_slash_scan_shows_hermes_home_not_the_users_path(tmp_hermes_home):
     out = slash_result("scan")
     assert str(tmp_hermes_home) not in out["text"]
+
+
+def test_scan_hides_hermes_home_in_the_terminal_and_in_chat_json(tmp_hermes_home):
+    from hermes_minefield.commands.scan import run_scan
+
+    (tmp_hermes_home / "config.yaml").write_text("model:\n  default: m\n", encoding="utf-8")
+    cli = run_scan(surface="cli")
+    assert str(tmp_hermes_home) not in cli["text"]
+    js = slash_result("scan --json")
+    assert str(tmp_hermes_home) not in js["text"] and "$HERMES_HOME" in js["text"]
