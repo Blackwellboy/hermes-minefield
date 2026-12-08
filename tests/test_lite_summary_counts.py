@@ -48,13 +48,13 @@ def test_render_footer_matches_visible_findings():
     assert len(visible) == 5
     assert "4 clean" in text
     assert "1 warnings/problems" in text
-    assert "0 inconclusive" in text
+    assert "0 inconclusive / could not check" in text
     # Structured ↔ rendered contract
     findings, clean, problem, inconclusive = extract_summary_counts(_live_like_summary())
     assert len(visible) == len(findings)
     assert f"{clean} clean" in text
     assert f"{problem} warnings/problems" in text
-    assert f"{inconclusive} inconclusive" in text
+    assert f"{inconclusive} inconclusive / could not check" in text
 
 
 def test_minefield_summary_object_field_names():

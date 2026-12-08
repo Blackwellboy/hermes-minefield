@@ -99,10 +99,15 @@ def evaluate_run(result: Any, summary_fn, *, secrets: tuple[str, ...] = ()) -> P
     findings = [_finding_dict(f, secrets) for f in (getattr(summary, "findings", None) or [])]
     clean = int(getattr(summary, "clean_count", 0) or 0)
     problem = int(getattr(summary, "problem_count", 0) or 0)
-    inconclusive = int(getattr(summary, "inconclusive_count", 0) or 0)
+    # UNKNOWN ("could not check") is reported apart from INCONCLUSIVE by the core; both
+    # are unresolved and block PASS.
+    inconclusive = int(getattr(summary, "inconclusive_count", 0) or 0) + int(
+        getattr(summary, "unknown_count", 0) or 0
+    )
     derived = counts_from_findings(findings)
     if (clean, problem, inconclusive) == (0, 0, 0) and derived != (0, 0, 0):
         clean, problem, inconclusive = derived
+    inconclusive = max(inconclusive, derived[2])
 
     if executed == 0 and not findings:
         return ProbeOutcome(
@@ -119,7 +124,10 @@ def evaluate_run(result: Any, summary_fn, *, secrets: tuple[str, ...] = ()) -> P
     reason = {
         V.PASS: "probes ran and every finding is clean",
         V.FAIL: f"{problem} problem finding(s)",
-        V.UNKNOWN: f"{inconclusive} inconclusive finding(s), {clean} clean — not enough evidence for PASS",
+        V.UNKNOWN: (
+            f"{inconclusive} inconclusive / could-not-check finding(s), {clean} clean — "
+            "not enough evidence for PASS"
+        ),
     }[verdict]
     summary_dict = {
         "clean": clean,

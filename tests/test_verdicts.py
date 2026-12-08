@@ -152,6 +152,29 @@ def test_inconclusive_only_is_unknown(configured, monkeypatch):
     assert run_check()["verdict"] == V.UNKNOWN
 
 
+@dataclass
+class CoreSummary(FakeSummary):
+    unknown_count: int = 0
+
+
+def test_unknown_findings_block_pass(configured, monkeypatch):
+    # NEON 4.4: the core counts UNKNOWN ("could not check") apart from INCONCLUSIVE.
+    # 14 UNKNOWN + 1 OK used to read PASS ("every finding is clean").
+    findings = (FakeFinding("OK"),) + tuple(FakeFinding("UNKNOWN") for _ in range(14))
+    fake_minefield(monkeypatch, FakeResult(), CoreSummary(findings=findings, clean_count=1, unknown_count=14))
+    out = run_check()
+    assert out["verdict"] == V.UNKNOWN
+    assert out["summary"]["inconclusive"] == 14
+    assert "14 inconclusive / could not check" in out["text"]
+
+
+def test_unknown_findings_block_pass_without_unknown_count(configured, monkeypatch):
+    # Older core summaries had no unknown_count: the finding levels still count.
+    findings = (FakeFinding("OK"), FakeFinding("UNKNOWN"))
+    fake_minefield(monkeypatch, FakeResult(), FakeSummary(findings=findings, clean_count=1))
+    assert run_check()["verdict"] == V.UNKNOWN
+
+
 def test_unresolved_target_is_unknown(tmp_hermes_home):
     out = run_check()
     assert out["verdict"] == V.UNKNOWN
