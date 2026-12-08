@@ -17,6 +17,7 @@ with one warning.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -122,6 +123,21 @@ def find_section(data: Mapping[str, Any]) -> Mapping[str, Any]:
     return {}
 
 
+_REPO_PART = r"[A-Za-z0-9_.-]{1,100}"
+_REPO_RE = re.compile(rf"{_REPO_PART}/{_REPO_PART}")
+
+
+def valid_repo_name(repo: Any) -> bool:
+    """True only for a plain ``owner/name`` (no extra slashes, ``..``, spaces, ``#`` or ``?``).
+
+    Repo names are interpolated into authenticated GitHub API URLs and search qualifiers,
+    so anything looser could reach a different endpoint or widen a search.
+    """
+    if not isinstance(repo, str) or not _REPO_RE.fullmatch(repo):
+        return False
+    return all(part not in {".", ".."} for part in repo.split("/"))
+
+
 @dataclass
 class MinefieldPluginConfig:
     auto_lite: str = DEFAULT_AUTO_LITE
@@ -141,7 +157,7 @@ class MinefieldPluginConfig:
     def from_section(cls, section: Mapping[str, Any]) -> MinefieldPluginConfig:
         allow = section.get("repo_allowlist") or section.get("github_allowlist")
         if isinstance(allow, Sequence) and not isinstance(allow, (str, bytes)):
-            allow_t = tuple(str(x) for x in allow if str(x).count("/") == 1)
+            allow_t = tuple(str(x).strip() for x in allow if valid_repo_name(str(x).strip()))
         else:
             allow_t = DEFAULT_REPO_ALLOWLIST
 
