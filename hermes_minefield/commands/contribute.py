@@ -1,8 +1,8 @@
 """/minefield contribute — sanitized candidate + optional GitHub draft.
 
 Publication is always a deliberate human step:
-- a draft is saved with the SHA-256 of its exact title+body; ``--submit-draft``
-  sends exactly those bytes (tampered drafts are refused);
+- a draft is saved with the SHA-256 of its exact title, body and target repo;
+  ``--submit-draft`` sends exactly those bytes there (tampered drafts are refused);
 - real submission needs ``--i-approve-submit --submit``; from a chat surface it
   is refused unless ``allow_submit_from_chat`` is set (gateway rooms);
 - remote duplicate search is opt-in and prints the terms before sending them.

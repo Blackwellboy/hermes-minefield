@@ -152,12 +152,29 @@ def build_issue_draft(
 _DRAFT_ID_RE = re.compile(r"^draft-\d+-[A-Za-z0-9]{4,8}-(?:INC-\d{8}-[0-9A-F]{4,16}|anon)$")
 
 
-def body_digest(title: str, body: str) -> str:
-    return hashlib.sha256(f"{title}\n\n{body}".encode()).hexdigest()
+def draft_digest(draft: IssueDraft) -> str:
+    """SHA-256 over everything ``--submit-draft`` acts on, not just the text.
+
+    The target repo and the user-selected flag decide where the issue goes and whether the
+    allowlist applies, so editing either in the saved JSON must fail verification too.
+    """
+    canonical = json.dumps(
+        {
+            "v": 2,
+            "title": draft.title,
+            "body": draft.body,
+            "target_repo": draft.target_repo,
+            "user_selected_repo": bool(draft.user_selected_repo),
+            "incident_id": draft.incident_id,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 def save_draft(draft: IssueDraft) -> Path:
-    draft.body_sha256 = body_digest(draft.title, draft.body)
+    draft.body_sha256 = draft_digest(draft)
     name = f"draft-{int(time.time())}-{secrets.token_hex(2)}-{draft.incident_id or 'anon'}.json"
     path = drafts_dir() / name
     atomic_write_text(path, json.dumps(asdict(draft), indent=2, sort_keys=True))
@@ -180,8 +197,13 @@ def load_draft(draft_id: str) -> IssueDraft:
         raise DraftError(f"draft {draft_id} not found") from None
     except ValueError:
         raise DraftError(f"draft {draft_id} is corrupt") from None
+    if not isinstance(raw, dict):
+        raise DraftError(f"draft {draft_id} is corrupt")
     known = {f for f in IssueDraft.__dataclass_fields__}
-    draft = IssueDraft(**{k: v for k, v in raw.items() if k in known})
-    if not draft.body_sha256 or body_digest(draft.title, draft.body) != draft.body_sha256:
+    try:
+        draft = IssueDraft(**{k: v for k, v in raw.items() if k in known})
+    except TypeError:
+        raise DraftError(f"draft {draft_id} is corrupt") from None
+    if not draft.body_sha256 or draft_digest(draft) != draft.body_sha256:
         raise DraftError(f"draft {draft_id} was modified after preview (sha256 mismatch); regenerate it")
     return draft
