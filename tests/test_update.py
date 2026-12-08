@@ -171,9 +171,46 @@ def test_printed_commands_show_home_as_tilde_and_stay_quoted(monkeypatch):
 
 
 def test_version_ordering_ignores_local_labels():
-    assert U._vkey("0.2.1+f4db58fb") == (0, 2, 1)
+    assert U._vkey("0.2.1+f4db58fb") == ((0, 2, 1), 1)
     assert U._vkey("0.2.2") > U._vkey("0.2.1+f4db58fb")
     assert not U._vkey("0.2.1") > U._vkey("0.2.1+f4db58fb")
+
+
+def test_version_ordering_of_pre_releases():
+    # NEON 4.9: digits were glued across the suffix ("2rc1" -> 21).
+    assert U._vkey("0.2.2rc1") < U._vkey("0.2.2")
+    assert U._vkey("0.2.2rc1") > U._vkey("0.2.1")
+    assert U._vkey("0.2.10") > U._vkey("0.2.9")
+    assert U._vkey("0.3.0.dev1") < U._vkey("0.3.0")
+    assert U._vkey("0.2.2.post1") > U._vkey("0.2.1")
+
+
+def test_pinned_detached_checkout_is_not_pulled_but_core_still_upgrades(
+    tmp_hermes_home, no_network, recorded_runs, monkeypatch
+):
+    # README installs with --ref <release-sha>: a detached HEAD. The failing pull used to
+    # stop the run before the core upgrade.
+    monkeypatch.setattr(
+        U,
+        "_plugin_local",
+        lambda: {
+            "version": "0.2.0",
+            "dir": "/plug",
+            "git": True,
+            "commit": "a" * 40,
+            "branch": "HEAD",
+            "clean": True,
+        },
+    )
+    monkeypatch.setattr(
+        U,
+        "_core_local",
+        lambda: {"python": sys.executable, "installed": True, "version": "0.2.1", "traps": 1},
+    )
+    out = U.run_update(yes=True)
+    assert not any("pull" in argv for argv in recorded_runs)
+    assert any(U.CORE_SPEC in " ".join(argv) for argv in recorded_runs)
+    assert "detached HEAD" in out["text"]
 
 
 # --- gh auth login fallback --------------------------------------------------------
