@@ -5,6 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+# Levels that mean "this was not resolved": never clean. Minefield's core reports UNKNOWN
+# ("could not check") separately from INCONCLUSIVE; both block PASS.
+UNRESOLVED_LEVELS = frozenset({"INCONCLUSIVE", "UNKNOWN", "COULD_NOT_CHECK", "COULD NOT CHECK", "ERROR"})
+
 
 def _mark(level: str) -> str:
     lv = (level or "").upper()
@@ -12,7 +16,7 @@ def _mark(level: str) -> str:
         return "✓"
     if lv in {"PROBLEM", "FAIL", "WARN", "WARNING"}:
         return "⚠"
-    if lv in {"INCONCLUSIVE"}:
+    if lv in UNRESOLVED_LEVELS:
         return "?"
     if lv in {"SKIPPED", "NOT_APPLICABLE", "N/A", "NA"}:
         return "·"
@@ -26,9 +30,10 @@ def _finding_level(f: Any) -> str:
 
 
 def counts_from_findings(findings: Sequence[Any]) -> tuple[int, int, int]:
-    """Derive CLEAN/PROBLEM/INCONCLUSIVE from finding levels.
+    """Derive CLEAN/PROBLEM/UNRESOLVED from finding levels.
 
-    Minefield Doctor uses level ``OK`` for clean results.
+    Minefield Doctor uses level ``OK`` for clean results. The third count is every
+    unresolved finding: ``INCONCLUSIVE`` and ``UNKNOWN`` (could not check) alike.
     """
     clean = problem = inconclusive = 0
     for f in findings:
@@ -37,7 +42,7 @@ def counts_from_findings(findings: Sequence[Any]) -> tuple[int, int, int]:
             clean += 1
         elif lv in {"PROBLEM", "FAIL", "WARN", "WARNING"}:
             problem += 1
-        elif lv == "INCONCLUSIVE":
+        elif lv in UNRESOLVED_LEVELS:
             inconclusive += 1
     return clean, problem, inconclusive
 
@@ -57,7 +62,9 @@ def extract_summary_counts(summary: Any) -> tuple[list[Any], int, int, int]:
         if "clean_count" in summary or "problem_count" in summary:
             clean = int(summary.get("clean_count") or 0)
             problem = int(summary.get("problem_count") or 0)
-            inconclusive = int(summary.get("inconclusive_count") or 0)
+            inconclusive = int(summary.get("inconclusive_count") or 0) + int(
+                summary.get("unknown_count") or 0
+            )
         elif "clean" in summary or "problem" in summary:
             clean = int(summary.get("clean") or 0)
             problem = int(summary.get("problem") or 0)
@@ -66,7 +73,9 @@ def extract_summary_counts(summary: Any) -> tuple[list[Any], int, int, int]:
         if hasattr(summary, "clean_count"):
             clean = int(summary.clean_count or 0)
             problem = int(summary.problem_count or 0)
-            inconclusive = int(summary.inconclusive_count or 0)
+            inconclusive = int(summary.inconclusive_count or 0) + int(
+                getattr(summary, "unknown_count", 0) or 0
+            )
         elif hasattr(summary, "clean"):
             clean = int(summary.clean or 0)
             problem = int(summary.problem or 0)
@@ -75,6 +84,8 @@ def extract_summary_counts(summary: Any) -> tuple[list[Any], int, int, int]:
     derived = counts_from_findings(findings)
     if clean is None or (findings and (clean, problem, inconclusive) == (0, 0, 0) and derived != (0, 0, 0)):
         clean, problem, inconclusive = derived
+    # Older summaries (and caches) did not count UNKNOWN findings; the visible lines win.
+    inconclusive = max(inconclusive, derived[2])
     return findings, clean, problem, inconclusive
 
 
@@ -106,7 +117,7 @@ def render_lite_summary(
             f"{requests} requests",
             f"{clean} clean",
             f"{problem} warnings/problems",
-            f"{inconclusive} inconclusive",
+            f"{inconclusive} inconclusive / could not check",
             "",
             "Run full Doctor?",
             "    /minefield doctor",
