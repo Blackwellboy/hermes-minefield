@@ -9,8 +9,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
-import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,29 +29,29 @@ class SubmitResult:
     dry_run: bool
 
 
-NO_TOKEN_HINT = "sign in with `gh auth login`, or set GITHUB_TOKEN, then run the same command again"
-
-
-def _gh_cli_token() -> str | None:
-    """The GitHub CLI's login token (``gh auth token``), or None. Never logged."""
-    gh = shutil.which("gh")
-    if not gh:
-        return None
-    try:
-        out = subprocess.run([gh, "auth", "token"], capture_output=True, text=True, timeout=10, check=False)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    tok = (out.stdout or "").strip()
-    return tok if out.returncode == 0 and tok and not any(c.isspace() for c in tok) else None
+NO_TOKEN_HINT = (
+    "set GITHUB_TOKEN (a fine-grained token with Issues: write on that one repo) and run the "
+    "same command again, or file the saved markdown draft yourself"
+)
 
 
 def github_token(token: str | None = None) -> str | None:
-    """An explicit token, else ``GITHUB_TOKEN`` / ``GH_TOKEN``, else the ``gh`` CLI login.
+    """An explicit token, else ``GITHUB_TOKEN``. Only ever used to create an issue.
 
-    Most people who use GitHub from a terminal are signed in with ``gh auth login`` and
-    have no token in their environment; without this fallback submission failed for them.
+    Read through Hermes's profile-scoped secret lookup when it is available (catalog rule
+    11), so a multi-profile gateway never hands one profile another's token. Never reads
+    another tool's login (no ``gh auth token``), never logged, never saved.
     """
-    return token or os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or _gh_cli_token()
+    if token:
+        return token
+    try:
+        from agent.secret_scope import get_secret  # type: ignore[import-not-found]
+    except ImportError:
+        return os.environ.get("GITHUB_TOKEN") or None
+    try:
+        return get_secret("GITHUB_TOKEN") or None
+    except Exception:  # UnscopedSecretError under multiplexing: fail closed
+        return None
 
 
 def assert_repo_allowed(
@@ -132,11 +130,9 @@ def refresh_issue_status(
 ) -> dict[str, Any]:
     if not valid_repo_name(repo):
         return {"ok": False, "error": "invalid_repo", "status": "UNKNOWN"}
-    tok = github_token(token)
+    del token  # a public read: never send credentials with it
     url = f"https://api.github.com/repos/{repo}/issues/{int(number)}"
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "hermes-minefield"}
-    if tok:
-        headers["Authorization"] = f"Bearer {tok}"
     req = urllib.request.Request(url, headers=headers, method="GET")
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
@@ -182,10 +178,8 @@ def search_issues(
         return {"ok": False, "error": "invalid_repo", "items": []}
     q = f"repo:{repo} is:issue in:title " + " ".join(terms)
     url = "https://api.github.com/search/issues?per_page=3&q=" + urllib.parse.quote(q)
+    del token  # a public read: never send credentials with it
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "hermes-minefield"}
-    tok = github_token(token)
-    if tok:
-        headers["Authorization"] = f"Bearer {tok}"
     try:
         req = urllib.request.Request(url, headers=headers, method="GET")
         with urllib.request.urlopen(req, timeout=timeout) as resp:

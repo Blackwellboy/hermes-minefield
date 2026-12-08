@@ -67,16 +67,16 @@ MENU: tuple[Item, ...] = (
     Item(
         "8",
         "contribute",
-        "Report a trap: a sanitized draft from an incident, sent to Minefield only when you approve",
-        "nothing (a local draft; never uploads without your explicit approval)",
+        "Report a trap or bug: a sanitized local markdown draft you file yourself",
+        "nothing (local files; drafting with --github is terminal-only; never uploads by itself)",
         "/minefield 8",
     ),
     Item(
         "9",
         "update",
-        "Update Minefield: what you have, what is newest",
-        "nothing; --check asks PyPI and GitHub (read-only); installing is terminal-only (--yes)",
-        "/minefield 9   or   /minefield 9 --check",
+        "Versions: what you have, and how to update it",
+        "nothing (offline; updates go through `hermes plugins update hermes-minefield`)",
+        "/minefield 9",
     ),
 )
 
