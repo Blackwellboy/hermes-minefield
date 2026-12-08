@@ -57,7 +57,7 @@ def register(ctx: Any) -> None:
         "minefield",
         handler=handle_slash,
         description="Minefield: model-serving trap checks (no args = numbered menu)",
-        args_hint="[1-8] | guide <symptom> | scan | check | doctor | wtf | contribute | issues | status | help",
+        args_hint="[1-9] | guide <symptom> | scan | check | doctor | wtf | contribute | issues | status | update | help",
     )
 
     # Flight recorder hooks — metadata only; never block the agent.

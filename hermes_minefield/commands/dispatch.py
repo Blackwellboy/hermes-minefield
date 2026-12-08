@@ -76,7 +76,7 @@ def _slash_parser() -> argparse.ArgumentParser:
 
 CORE_MISSING = (
     "the Minefield core package is not importable from the Python that runs Hermes. "
-    'Install it there with `pip install "model-serving-minefield>=0.2,<0.3"`, '
+    'Install it there with `pip install "model-serving-minefield>=0.2.1,<0.3"`, '
     "or run `hermes pm repair` if Hermes manages this plugin's environment."
 )
 
