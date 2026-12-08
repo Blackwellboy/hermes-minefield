@@ -12,8 +12,12 @@ from typing import Any
 
 # Canonical allowlisted destinations (recommendation candidates only).
 REPO_HERMES = "NousResearch/hermes-agent"
-REPO_LLAMA = "ggerganov/llama.cpp"
+# llama.cpp moved from ggerganov/ to the ggml-org organisation; the API does not follow
+# the rename for an issue POST.
+REPO_LLAMA = "ggml-org/llama.cpp"
 REPO_MINEFIELD = "Blackwellboy/model-serving-minefield"
+
+DEFAULT_ALLOWLIST = (REPO_HERMES, REPO_LLAMA, REPO_MINEFIELD)
 
 HERMES_CLASSIFICATIONS = frozenset(
     {
@@ -30,7 +34,6 @@ LLAMA_CLASSIFICATIONS = frozenset(
     {
         "MODEL_SERVER_BUG",
         "RUNTIME_BUG",
-        "PERFORMANCE_CONTENTION",
     }
 )
 
@@ -48,6 +51,9 @@ AMBIGUOUS_CLASSIFICATIONS = frozenset(
         "CONFIGURATION_ERROR",
         "EXPECTED_BEHAVIOUR",
         "MODEL_BEHAVIOUR",
+        # Rate limits (429) and slow responses are load or provider quota, not an engine
+        # bug: never recommend an engine repo for them.
+        "PERFORMANCE_CONTENTION",
     }
 )
 
@@ -72,7 +78,8 @@ def recommend_target_repo(
 ) -> TargetRecommendation:
     """Return a SAFE recommendation. Ignores hostile model_suggested_repo."""
     del model_suggested_repo  # MODEL_CANNOT_SELECT_REPO — never consulted
-    allow = set(allowlist or (REPO_HERMES, REPO_LLAMA, REPO_MINEFIELD))
+    # An explicit empty allowlist means "recommend nothing", not "use the defaults".
+    allow = set(DEFAULT_ALLOWLIST if allowlist is None else allowlist)
     cls = (classification or "").strip().upper()
 
     def _ok(repo: str, reason: str, confidence: str) -> TargetRecommendation:
@@ -105,9 +112,7 @@ def recommend_target_repo(
     if cls in HERMES_CLASSIFICATIONS:
         return _ok(REPO_HERMES, f"hermes_owned classification={cls}", "HIGH")
 
-    if cls in LLAMA_CLASSIFICATIONS or (
-        serving_failure and cls in {"MODEL_SERVER_BUG", "RUNTIME_BUG", "PERFORMANCE_CONTENTION"}
-    ):
+    if cls in LLAMA_CLASSIFICATIONS:
         return _ok(REPO_LLAMA, f"runtime/server classification={cls}", "MEDIUM")
 
     if serving_failure and not is_engineering_bug:
@@ -151,7 +156,7 @@ def resolve_contribute_target(
       target_repo, recommended_repo, user_selection_required, reason,
       can_draft (False when no repo chosen and selection required)
     """
-    allow = tuple(allowlist or (REPO_HERMES, REPO_LLAMA, REPO_MINEFIELD))
+    allow = tuple(DEFAULT_ALLOWLIST if allowlist is None else allowlist)
     # Hostile model suggestion is intentionally discarded.
     rec = recommend_target_repo(
         classification=str(artifact.get("classification") or ""),

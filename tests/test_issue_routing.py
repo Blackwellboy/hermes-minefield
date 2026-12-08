@@ -136,3 +136,52 @@ def test_contribute_unknown_requires_selection(tmp_hermes_home):
     assert out.get("user_selection_required") is True
     assert out.get("target_repo") is None
     assert "USER_SELECTION_REQUIRED=YES" in out["text"]
+
+
+# --- NEON 4.10 ----------------------------------------------------------------
+
+
+def test_llama_repo_is_the_current_org():
+    assert REPO_LLAMA == "ggml-org/llama.cpp"
+
+
+def test_rate_limits_and_slowness_are_never_routed_to_an_engine():
+    r = recommend_target_repo(classification="PERFORMANCE_CONTENTION", serving_failure=True)
+    assert r.recommended_repo is None and r.user_selection_required is True
+
+
+def test_empty_allowlist_is_not_the_default_allowlist():
+    r = recommend_target_repo(classification="HERMES_UI_ORCHESTRATION", allowlist=())
+    assert r.recommended_repo is None and r.user_selection_required is True
+    out = resolve_contribute_target(artifact={"classification": "AGENT_TOOL_LOOP"}, allowlist=[])
+    assert out["can_draft"] is False
+
+    from hermes_minefield.config import MinefieldPluginConfig
+
+    assert MinefieldPluginConfig.from_section({"repo_allowlist": []}).repo_allowlist == ()
+    assert MinefieldPluginConfig.from_section({}).repo_allowlist  # missing key: defaults
+
+
+def test_inferred_kind_does_not_override_routing(tmp_hermes_home):
+    # A 429 storm is a serving failure, so the candidate infers kind=minefield_trap; that
+    # inference used to be passed as an explicit choice and routed it to Minefield (HIGH).
+    from hermes_minefield.commands.contribute import run_contribute
+    from hermes_minefield.incident.analyze import analyze_events
+    from hermes_minefield.recorder.events import RecorderEvent
+
+    events = [RecorderEvent(type="api.error", http_status=429) for _ in range(4)]
+    inc = analyze_events(events, persist=True).incident_id
+    out = run_contribute(incident_id=inc, github=True)
+    assert out["kind"] == "minefield_trap"
+    assert out["target_repo"] is None and out["user_selection_required"] is True
+    # The user's own choice still routes.
+    out2 = run_contribute(incident_id=inc, github=True, kind="trap")
+    assert out2["target_repo"] == REPO_MINEFIELD
+
+
+def test_minefield_drafts_use_the_trap_title_prefix():
+    from hermes_minefield.issues.draft import build_issue_draft
+
+    art = {"classification": "MODEL_SERVER_BUG", "observed_symptom": "s"}
+    assert build_issue_draft(artifact=art, target_repo=REPO_MINEFIELD).title.startswith("[trap] ")
+    assert build_issue_draft(artifact=art, target_repo=REPO_HERMES).title.startswith("[minefield] ")

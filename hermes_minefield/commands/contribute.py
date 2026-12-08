@@ -240,7 +240,9 @@ def run_contribute(
     if github:
         route = resolve_contribute_target(
             artifact=art,
-            kind=kind or packet.kind,
+            # Only a kind the user chose overrides routing; the inferred packet.kind
+            # ("minefield_trap" for any serving failure, 429s included) must not.
+            kind=kind,
             explicit_repo=target_repo,
             user_selected_repo=user_selected_repo or bool(target_repo),
             allowlist=cfg.repo_allowlist,
@@ -261,7 +263,7 @@ def run_contribute(
                     "",
                     "Pick an allowlisted target explicitly, e.g.:",
                     "  /minefield contribute --github --repo NousResearch/hermes-agent",
-                    "  /minefield contribute --github --repo ggerganov/llama.cpp",
+                    "  /minefield contribute --github --repo ggml-org/llama.cpp",
                     "  /minefield contribute --github --repo Blackwellboy/model-serving-minefield",
                     "",
                     "(Recommended repo != approval. No automatic upload.)",
