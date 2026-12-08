@@ -234,3 +234,15 @@ def test_one_shot_github_submit_only_previews(loop_incident, github):
     assert f"--submit-draft {out['draft_id']}" in out["text"]
     sent = run_contribute(submit_draft=out["draft_id"], approve=True, dry_run=False)
     assert sent["submit"]["submitted"] is True and len(fake.requests) == 1
+
+
+def test_contribute_draft_resolves_target_offline(loop_incident, monkeypatch):
+    seen = {}
+
+    def fake_resolve(**kw):
+        seen.update(kw)
+        raise ValueError("no target")
+
+    monkeypatch.setattr("hermes_minefield.commands.contribute.resolve_target", fake_resolve)
+    run_contribute(incident_id=loop_incident, github=True)
+    assert seen.get("use_hermes_runtime") is False

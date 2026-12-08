@@ -19,7 +19,12 @@ def run_doctor(
     yes: bool = False,
     max_requests: int | None = None,
     detect: bool = True,
+    always_confirm: bool = False,
 ) -> dict[str, Any]:
+    """``always_confirm``: require ``--yes`` even on a known multi-slot server (chat, where
+    the menu promises that ``/minefield 5`` only shows the plan)."""
+    if max_requests is not None and int(max_requests) < 0:
+        raise ValueError("max_requests must be >= 0")
     try:
         target = resolve_target(base_url=base_url, model=model)
     except ValueError as e:
@@ -41,6 +46,19 @@ def run_doctor(
         "source": info.source,
         "detail": info.detail,
     }
+    if always_confirm and not yes and not requires_doctor_confirm(info):
+        return {
+            "ok": False,
+            "blocked": True,
+            "verdict": V.UNKNOWN,
+            "concurrency": concurrency,
+            "text": (
+                f"Minefield Doctor would send dozens of requests to {url_shape(target.base_url)} "
+                f"({info.detail}).\nRe-run with --yes to start it.\n\n"
+                f"{V.line(V.UNKNOWN, 'not run — needs --yes')}"
+            ),
+            "requests_executed": 0,
+        }
     if requires_doctor_confirm(info) and not yes:
         return {
             "ok": False,

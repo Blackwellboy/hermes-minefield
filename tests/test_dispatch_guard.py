@@ -120,3 +120,46 @@ def test_handle_slash_never_raises_even_if_parsing_explodes(monkeypatch):
 )
 def test_every_slash_command_returns_text(raw, tmp_hermes_home):
     assert isinstance(handle_slash(raw), str)
+
+
+# --- NEON 4.11 ------------------------------------------------------------------
+
+
+def test_slash_check_cannot_raise_the_lite_budget(tmp_hermes_home, monkeypatch):
+    monkeypatch.setattr(dispatch, "run_check", lambda **kw: pytest.fail("must not run"))
+    out = slash_result("check --max-requests 999999")
+    assert out["ok"] is False and "capped at 5" in out["text"]
+
+
+def test_slash_doctor_on_multi_slot_server_still_needs_yes(tmp_hermes_home, monkeypatch):
+    from hermes_minefield.concurrency import ConcurrencyInfo
+
+    (tmp_hermes_home / "config.yaml").write_text(
+        "model:\n  default: t\n  base_url: http://127.0.0.1:9/v1\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(
+        "hermes_minefield.commands.doctor.probe_concurrency",
+        lambda url, **kw: ConcurrencyInfo(4, False, "props.total_slots", "total_slots=4"),
+    )
+    monkeypatch.setattr("minefield.api.plan_checks", lambda **kw: pytest.fail("must not run"))
+    out = slash_result("doctor")
+    assert out["blocked"] is True and "--yes" in out["text"] and out["requests_executed"] == 0
+
+
+def test_doctor_negative_budget_is_refused(tmp_hermes_home):
+    out = slash_result("doctor --max-requests -1")
+    assert out["ok"] is False and "max_requests must be >= 0" in out["text"]
+
+
+def test_status_does_not_echo_exception_text(tmp_hermes_home, monkeypatch):
+    def boom(**kw):
+        raise ValueError("no base_url in /home/alice/.hermes/config.yaml")
+
+    monkeypatch.setattr("hermes_minefield.commands.status.resolve_target", boom)
+    out = slash_result("status")
+    assert "/home/alice" not in out["text"] and "target unresolved: ValueError" in out["text"]
+
+
+def test_slash_scan_shows_hermes_home_not_the_users_path(tmp_hermes_home):
+    out = slash_result("scan")
+    assert str(tmp_hermes_home) not in out["text"]
