@@ -10,7 +10,7 @@ permissions:
 
 env:
   # Bump deliberately (and update docs/IMPROVEMENT_PLAN.md §2 / T0.5 in the same PR).
-  MINEFIELD_REF: f74e109256d61c08d083fbf532f409b4c20a3921  # 0.2.1 + menu (guide renderer, static scan)
+  MINEFIELD_REF: 5fd8c817916e83a778ecd60133cd39d7d25c54bd  # v0.2.2 (includes the 0.2.1 menu, guide renderer and static scan)
 
 jobs:
   lint:
@@ -31,7 +31,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Hermes itself requires Python >=3.11,<3.14; the plugin runs in its interpreter.
+        # The plugin runs in Hermes's interpreter: 3.11-3.13 here; Hermes 0.22+ on 3.14 is
+        # covered by the hermes-compat job below.
         python-version: ["3.11", "3.12", "3.13"]
     steps:
       - name: Check out hermes-minefield

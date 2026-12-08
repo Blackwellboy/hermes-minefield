@@ -7,6 +7,8 @@
 >
 > **Status:** `hermes-minefield` is **experimental**. Don't rely on its diagnoses until Gate A (§4.0) passes. This is about the Hermes adapter only. The `model-serving-minefield` registry and Doctor underneath are a separate, healthy system.
 > **Verified against:** hermes-agent `d350422b15863fc4c0b7962b122b625a0271516c` (v0.21.5) and model-serving-minefield `12822f3ec6d8600df113e773d2e588f3659f0120`.
+>
+> **Core pin (T0.5) bumped 2026-12-08:** CI and `scripts/dev_setup.sh` now check out model-serving-minefield `5fd8c817916e83a778ecd60133cd39d7d25c54bd` (v0.2.2), the version the declared `>=0.2.1,<0.3` range resolves to.
 
 ---
 

@@ -9,7 +9,7 @@ description: >-
 author: Blackwellboy
 license: MIT
 kind: standalone
-# Proven by the hermes-compat CI matrix (v2026.8.31 .. v2026.9.24); widen only with CI proof.
+# Proven by the hermes-compat CI matrix (v2026.8.31 .. v0.22.1); widen only with CI proof.
 requires_hermes: ">=0.21,<0.23"
 python_dependencies:
   # From PyPI so `hermes pm repair` can install it: Hermes PM does not manage direct-URL

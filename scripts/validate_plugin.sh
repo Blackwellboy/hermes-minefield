@@ -9,5 +9,6 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 DEST="$TMP/hermes-minefield"
 mkdir -p "$DEST"
-( cd "$ROOT" && git ls-files -co --exclude-standard -z | xargs -0 -I{} cp --parents {} "$DEST/" )
+# tar instead of GNU-only `cp --parents`, so this also runs on macOS.
+( cd "$ROOT" && git ls-files -co --exclude-standard -z | tar --null -T - -cf - ) | tar -xf - -C "$DEST"
 hermes plugins validate "$DEST" "$@"

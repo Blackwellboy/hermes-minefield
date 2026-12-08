@@ -31,13 +31,13 @@ jobs:
             echo "no-changelog label set; skipping."
             exit 0
           fi
-          changed=$(git diff --name-only "$BASE" "$HEAD")
+          changed=$(git diff --name-only "$BASE...$HEAD")
           relevant=$(printf '%s\n' "$changed" | grep -Ev '^(\.github/|CHANGELOG\.md$)' || true)
           if [ -z "$relevant" ]; then
             echo "Only CI files changed; no entry needed."
             exit 0
           fi
-          added=$(git diff "$BASE" "$HEAD" -- CHANGELOG.md | grep -E '^\+[^+]' | grep -Ev '^\+\s*$' || true)
+          added=$(git diff "$BASE...$HEAD" -- CHANGELOG.md | grep -E '^\+[^+]' | grep -Ev '^\+\s*$' || true)
           if [ -z "$added" ]; then
             echo "::error::This pull request changes:" >&2
             printf '  %s\n' $relevant >&2
