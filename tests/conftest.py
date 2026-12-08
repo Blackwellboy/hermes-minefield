@@ -38,10 +38,11 @@ def fresh_recorder(tmp_hermes_home):
 
 
 @pytest.fixture(autouse=True)
-def _no_gh_cli_login(monkeypatch):
-    """A developer's real `gh` login must never reach a test that might submit an issue.
-    Tests of the fallback itself patch the helper back."""
-    monkeypatch.setattr("hermes_minefield.issues.github_client._gh_cli_token", lambda: None)
+def _no_ambient_github_token(monkeypatch):
+    """A developer's real GITHUB_TOKEN must never reach a test that might submit an issue.
+    Tests that need one set it themselves."""
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("GH_TOKEN", raising=False)
 
 
 @pytest.fixture(autouse=True)

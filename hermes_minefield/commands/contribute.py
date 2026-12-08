@@ -1,4 +1,9 @@
-"""/minefield contribute — sanitized candidate + optional GitHub draft.
+"""/minefield contribute — sanitized candidate + optional GitHub issue draft.
+
+``--github`` writes a sanitized markdown draft under ``$HERMES_HOME/minefield/drafts/``
+for you to read and file yourself; nothing is sent. No repo is chosen for you unless the
+incident clearly belongs to llama.cpp or Minefield (never Hermes's own tracker).
+Sending it through the GitHub API is optional and needs an explicit ``GITHUB_TOKEN``.
 
 Publication is always a deliberate human step:
 - a draft is saved with the SHA-256 of its exact title, body and target repo;
@@ -17,7 +22,14 @@ from ..config import load_plugin_config
 from ..contribute.candidate import build_candidate, save_candidate
 from ..incident.store import list_incidents, load_incident, update_incident_status, valid_incident_id
 from ..issues.dedupe import search_local
-from ..issues.draft import DraftError, IssueDraft, build_issue_draft, load_draft, save_draft
+from ..issues.draft import (
+    DraftError,
+    IssueDraft,
+    build_issue_draft,
+    load_draft,
+    save_draft,
+    save_markdown,
+)
 from ..issues.github_client import (
     NO_TOKEN_HINT,
     dedupe_terms,
@@ -32,6 +44,14 @@ from ..target import resolve_target
 CHAT_SUBMIT_REFUSED = (
     "Real submission is CLI-only by default (anyone in a chat room can type slash commands).\n"
     "Run: hermes minefield contribute --submit-draft {draft} --i-approve-submit --submit\n"
+    "(or set plugins.entries.hermes-minefield.settings.allow_submit_from_chat: true)"
+)
+
+
+CHAT_DRAFT_REFUSED = (
+    "Drafting a GitHub issue writes files and shows endpoint details, and anyone in a chat "
+    "room can type slash commands, so it runs from a terminal:\n"
+    "  hermes minefield contribute --github{args}\n"
     "(or set plugins.entries.hermes-minefield.settings.allow_submit_from_chat: true)"
 )
 
@@ -194,6 +214,16 @@ def run_contribute(
         )
 
     cfg = load_plugin_config()
+    if github and surface != "cli" and not cfg.allow_submit_from_chat:
+        # Checked before anything is written: no candidate, no draft, no endpoint echo.
+        args = (f" --incident {incident_id}" if incident_id and valid_incident_id(incident_id) else "") + (
+            f" --repo {target_repo}" if target_repo else ""
+        )
+        return {
+            "ok": False,
+            "error": "blocked:chat_draft_disabled",
+            "text": "minefield: " + CHAT_DRAFT_REFUSED.format(args=args),
+        }
     art, error = _resolve_incident(incident_id)
     if not art:
         return {"ok": False, "text": error}
@@ -253,7 +283,8 @@ def run_contribute(
         result["user_selection_required"] = route.get("user_selection_required")
         result["routing_reason"] = route.get("reason")
 
-        if not route.get("can_draft"):
+        repo = route["target_repo"] if route.get("can_draft") else None
+        if repo is None:
             lines.extend(
                 [
                     "",
@@ -261,20 +292,9 @@ def run_contribute(
                     f"  reason: {route.get('reason')}",
                     "  TARGET_REPO_RECOMMENDED=NONE",
                     "  USER_SELECTION_REQUIRED=YES",
-                    "",
-                    "Pick an allowlisted target explicitly, e.g.:",
-                    "  /minefield contribute --github --repo NousResearch/hermes-agent",
-                    "  /minefield contribute --github --repo ggml-org/llama.cpp",
-                    "  /minefield contribute --github --repo Blackwellboy/model-serving-minefield",
-                    "",
-                    "(Recommended repo != approval. No automatic upload.)",
+                    "  (a local draft is still written below; you decide where, or whether, to file it)",
                 ]
             )
-            result["target_repo"] = None
-            result["text"] = "\n".join(lines)
-            return result
-
-        repo = route["target_repo"]
         user_selected = bool(route.get("user_selected")) or user_selected_repo or bool(target_repo)
         try:
             env: dict[str, Any] = {}
@@ -282,31 +302,40 @@ def run_contribute(
                 # Config only: building a local draft must not touch the network (Hermes's
                 # runtime resolution can probe /models or refresh OAuth tokens).
                 t = resolve_target(use_hermes_runtime=False)
-                env = {"model": t.model, "provider": t.provider, "base_url": t.base_url}
+                env = {"model": t.model, "provider": t.provider}
+                if surface == "cli":
+                    # Reduced to its shape later; still never echoed into a shared chat.
+                    env["base_url"] = t.base_url
             except Exception:
                 pass
             draft = build_issue_draft(artifact=art, target_repo=repo, environment=env)
             draft.user_selected_repo = user_selected
             dpath = save_draft(draft)
             draft_id = dpath.stem
+            mpath = save_markdown(draft, draft_id)
             lines.extend(
                 [
                     "",
-                    "GitHub issue draft (NOT SUBMITTED):",
+                    "GitHub issue draft (NOT SUBMITTED; nothing was sent):",
                     f"  recommended: {route.get('recommended_repo') or '(none)'}",
-                    f"  target:      {repo}",
+                    f"  target:      {repo or '(none: you choose)'}",
                     f"  routing:     {route.get('reason')}",
                     f"  title:       {draft.title}",
                     f"  draft id:    {draft_id}",
                     f"  sha256:      {draft.body_sha256[:12]}",
+                    f"  markdown:    {_display(mpath)}",
                     "",
                     "----- EXACT ISSUE BODY PREVIEW -----",
                     draft.body,
                     "----- END PREVIEW -----",
+                    "",
+                    "To file it yourself: read the markdown file, check it reproduces, then paste it into",
+                    "a new issue on the project that owns the bug"
+                    + (f" (https://github.com/{repo}/issues/new)." if repo else "."),
                 ]
             )
 
-            use_remote = cfg.remote_dedupe if remote_dedupe is None else remote_dedupe
+            use_remote = repo and (cfg.remote_dedupe if remote_dedupe is None else remote_dedupe)
             if use_remote:
                 terms = dedupe_terms(draft.title)
                 lines += [
@@ -324,19 +353,35 @@ def run_contribute(
                 else:
                     lines.append("  (remote dedupe unavailable)")
 
-            lines += [
-                "",
-                f"Submit this exact draft ({draft.body_sha256[:12]}) to {repo}?",
-                f"  hermes minefield contribute --submit-draft {draft_id} --i-approve-submit --submit",
-                "(automatic upload is disabled; model approval is rejected; recommendation is not approval)",
-            ]
+            if repo:
+                lines += [
+                    "",
+                    f"Or send this exact draft ({draft.body_sha256[:12]}) to {repo} through the GitHub API",
+                    "(needs GITHUB_TOKEN set explicitly; Minefield never reads another tool's login):",
+                    f"  hermes minefield contribute --submit-draft {draft_id} --i-approve-submit --submit",
+                    "(automatic upload is disabled; model approval is rejected; recommendation is not approval)",
+                ]
+            else:
+                lines += [
+                    "",
+                    "To send it through the GitHub API instead, draft again with a target you chose:",
+                    "  hermes minefield contribute --github --repo owner/name",
+                ]
             result["draft_id"] = draft_id
             result["draft_path"] = str(dpath)
+            result["markdown_path"] = str(mpath)
             result["draft_body"] = draft.body
             result["body_sha256"] = draft.body_sha256
             result["target_repo"] = repo
 
-            if (approve or user_reply) and not dry_run:
+            if (approve or user_reply) and not repo:
+                result["submit"] = {
+                    "submitted": False,
+                    "url": None,
+                    "error": "blocked:no_target_repo",
+                    "dry_run": True,
+                }
+            elif (approve or user_reply) and not dry_run:
                 # The approval in this same command was given before the preview above
                 # existed. A real send needs a second, separate step on the saved draft.
                 lines += [

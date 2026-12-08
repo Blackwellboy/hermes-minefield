@@ -12,6 +12,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .. import versions
 from ..paths import atomic_write_text, drafts_dir
 from .sanitize import sanitize_issue_body, sanitize_packet
 
@@ -111,7 +112,9 @@ def build_issue_draft(
     # model-serving-minefield's trap intake (form, open-queue gate) keys on a "[trap] " title.
     prefix = "[trap]" if (target_repo or "").strip().lower() == MINEFIELD_REPO.lower() else "[minefield]"
     title = sanitize_issue_body(f"{prefix} {classification}: {symptom}")[:180]
-    env = sanitize_packet({"environment": dict(environment or {})}).get("environment", {})
+    # Versions first, so every report says what it ran on (no paths, no host names).
+    env_in = {**versions.environment(), **dict(environment or {})}
+    env = sanitize_packet({"environment": env_in}).get("environment", {})
     draft = IssueDraft(
         title=title,
         summary=sanitize_issue_body(
@@ -180,6 +183,23 @@ def save_draft(draft: IssueDraft) -> Path:
     name = f"draft-{int(time.time())}-{secrets.token_hex(2)}-{draft.incident_id or 'anon'}.json"
     path = drafts_dir() / name
     atomic_write_text(path, json.dumps(asdict(draft), indent=2, sort_keys=True))
+    return path
+
+
+def markdown_path(draft_id: str) -> Path:
+    return drafts_dir() / f"{draft_id}.md"
+
+
+def save_markdown(draft: IssueDraft, draft_id: str) -> Path:
+    """The same sanitized title and body as a markdown file, to file by hand."""
+    where = draft.target_repo or "the project that owns the bug (you choose)"
+    text = (
+        f"<!-- Minefield issue draft {draft_id}. Sanitized; nothing was sent. -->\n"
+        f"<!-- File it yourself at: {where} -->\n\n"
+        f"# {draft.title}\n\n{draft.body}\n"
+    )
+    path = markdown_path(draft_id)
+    atomic_write_text(path, text)
     return path
 
 

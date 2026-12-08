@@ -140,7 +140,11 @@ def prune(*, older_than_seconds: float, dry_run: bool = False, now: float | None
             p.unlink(missing_ok=True)
 
     other: list[str] = []
-    for d, pattern in ((candidates_dir(), "CAND-*.json"), (drafts_dir(), "draft-*.json")):
+    for d, pattern in (
+        (candidates_dir(), "CAND-*.json"),
+        (drafts_dir(), "draft-*.json"),
+        (drafts_dir(), "draft-*.md"),
+    ):
         for p in sorted(d.glob(pattern)):
             try:
                 old = p.stat().st_mtime < cutoff

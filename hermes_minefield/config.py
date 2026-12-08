@@ -44,7 +44,6 @@ DEFAULT_AUTO_LITE = "false"  # false | true — conservative default
 # Submission targets must be user-selected or allowlisted. Never from model output.
 DEFAULT_REPO_ALLOWLIST: tuple[str, ...] = (
     "Blackwellboy/model-serving-minefield",
-    "NousResearch/hermes-agent",
     "ggml-org/llama.cpp",
 )
 
