@@ -8,6 +8,15 @@ Every pull request that changes the plugin, its tests or its docs adds a line he
 
 Implements `docs/IMPROVEMENT_PLAN.md` (review of 0.1.0 against Hermes 0.21.x). Status: experimental until the owner signs off Gate A on a real install.
 
+### Fixed — external review findings (2026-12-08)
+- Submission safety: a saved draft's SHA-256 now covers its target repo and user-selected flag (editing either is refused); every GitHub repo name must be a strict `owner/name`; a one-shot `contribute --github --i-approve-submit --submit` only previews (send with `--submit-draft`); drafts carry only `scheme://[host]:port/path` for the endpoint; more token shapes are redacted (`sk-proj-`/`sk-ant-`/`sk-or-v1-`, `hf_`, `gh[pousr]_`, `AKIA`).
+- Verdicts: `wtf` no longer reports `PASS` ("no errors") for windows with a few API errors (new `client_errors` and `some_api_errors` rules, see docs/CLASSIFICATION.md); `check`/`doctor` count the core's `UNKNOWN` ("could not check") findings as unresolved, so they block `PASS`; `UNKNOWN` Lite results are not cached; `failure_storm` checks every tool.
+- Lite cache key includes a digest of host:port and the core version (two servers no longer share results; existing entries miss once); future-dated entries are not fresh.
+- Routing: llama.cpp is `ggml-org/llama.cpp`; rate limits and slowness are never routed to an engine repo; only an explicit `--kind` overrides routing; an explicit empty `repo_allowlist` stays empty; drafts for model-serving-minefield are titled `[trap] ...`.
+- Commands: malformed durations (`prune --older-than 30days`) are errors instead of the default; `update --yes` on a pinned (detached) checkout skips the pull and still upgrades the core, and orders pre-releases correctly; chat `check --max-requests` is capped at 5 and chat `doctor` always needs `--yes`; chat output shows no raw paths or exception text; `--json` keeps error messages and lists scan findings / guide matches; the CLI accepts menu numbers; `issues --refresh` saves the refreshed state.
+- Recorder: no writes to the current directory when the profile cannot be resolved; per-profile `stats()` bytes and `auto_lite` (run in the caller's context); replayed rows reject NaN/inf and keep a deterministic identity.
+- Core pin in CI and `dev_setup.sh` is v0.2.2 (`5fd8c81`); `changelog.yml` uses a three-dot diff; `validate_plugin.sh` works without GNU `cp`.
+
 ### Changed: secret scan and ignore rules (2026-11-22)
 - CI gains a `secret-scan` job (checksum-pinned gitleaks, values redacted) over the commits in each push or pull request, with `.gitleaks.toml` allowlisting fake-credential fixtures. `.gitignore` gains rules for model weights, caches and secret/auth/session files. No plugin behaviour changes.
 
