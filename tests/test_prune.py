@@ -6,6 +6,8 @@ import json
 import os
 import time
 
+import pytest
+
 from hermes_minefield.commands.dispatch import slash_result
 from hermes_minefield.incident.analyze import analyze_events
 from hermes_minefield.incident.store import (
@@ -78,3 +80,19 @@ def test_incident_id_path_traversal_is_rejected(tmp_hermes_home):
     assert load_incident("../../secret") is None
     assert load_incident("../secret") is None
     assert update_incident_status("../secret", "X") is False
+
+
+@pytest.mark.parametrize("bad", ["30days", "1 week", "-10", "nan", "inf", "-5d"])
+def test_malformed_older_than_is_an_error_not_the_default(tmp_hermes_home, bad):
+    # NEON 4.8: "30days" silently became the configured retention (e.g. 7 days).
+    from hermes_minefield.commands.prune import run_prune
+
+    with pytest.raises(ValueError):
+        run_prune(older_than=bad, dry_run=True)
+
+
+def test_malformed_window_reaches_user_as_error(tmp_hermes_home):
+    from hermes_minefield.commands.dispatch import slash_result
+
+    out = slash_result("prune --older-than 30days")
+    assert out["ok"] is False and "not a duration" in out["text"]

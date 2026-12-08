@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 
@@ -33,15 +34,24 @@ def _stack_hint(provider: str | None) -> str | None:
 
 
 def parse_window(raw: str | None, default_seconds: float = 300.0) -> float:
+    """``30``, ``90s``, ``10m``, ``2h``, ``7d`` (or plain seconds) -> seconds.
+
+    A malformed, negative or non-finite value raises ValueError instead of silently
+    meaning the default: ``prune --older-than 30days`` must not quietly delete with a
+    different retention than the user typed.
+    """
     if not raw:
         return default_seconds
     raw = raw.strip()
     m = _DURATION_RE.match(raw)
     if not m:
         try:
-            return float(raw)
+            value = float(raw)
         except ValueError:
-            return default_seconds
+            raise ValueError(f"not a duration: {raw!r} (use e.g. 90s, 10m, 2h, 7d)") from None
+        if not math.isfinite(value) or value < 0:
+            raise ValueError(f"not a duration: {raw!r} (use e.g. 90s, 10m, 2h, 7d)")
+        return value
     n = int(m.group(1))
     unit = (m.group(2) or "s").lower()
     if unit == "m":
