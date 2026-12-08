@@ -75,3 +75,47 @@ def test_status_and_check_same_key(tmp_hermes_home, monkeypatch):
     assert ck["cached"] is True
     assert ck["fingerprint"] == fp.short()
     assert "4 clean" in ck["text"]
+
+
+def test_different_hosts_or_ports_never_share_a_key():
+    # NEON 4.5: host:port was replaced by "[host]" before hashing, so two servers collided.
+    keys = {
+        fingerprint_for_hermes_target(model="m", base_url=u).key
+        for u in (
+            "http://rtx5090:8000/v1",
+            "http://dgx-spark:8000/v1",
+            "http://localhost:8000/v1",
+            "http://localhost:8001/v1",
+        )
+    }
+    assert len(keys) == 4
+    # Same server spelled with different host case still matches.
+    a = fingerprint_for_hermes_target(model="m", base_url="http://Box:8000/v1")
+    b = fingerprint_for_hermes_target(model="m", base_url="http://box:8000/v1")
+    assert a.key == b.key
+
+
+def test_fingerprint_never_holds_the_hostname():
+    fp = fingerprint_for_hermes_target(model="m", base_url="http://internal-gpu.corp.example:8443/v1")
+    assert "internal-gpu" not in repr(fp.components)
+
+
+def test_core_version_is_part_of_the_key(monkeypatch):
+    import hermes_minefield.fingerprint as f
+
+    a = f.fingerprint_for_hermes_target(model="m", base_url="http://h:1/v1")
+    monkeypatch.setattr(f, "_core_version", lambda: "9.9.9")
+    b = f.fingerprint_for_hermes_target(model="m", base_url="http://h:1/v1")
+    assert a.key != b.key
+
+
+def test_future_cache_entry_is_not_fresh():
+    import time
+
+    from hermes_minefield.cache import CacheEntry, is_fresh
+
+    def entry(ts):
+        return CacheEntry("k", ts, "lite", {}, 0, 0, 0, 0)
+
+    assert is_fresh(entry(time.time()))
+    assert not is_fresh(entry(time.time() + 86400))

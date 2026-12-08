@@ -25,6 +25,30 @@ def _h(value: Any) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def _core_version() -> str | None:
+    try:
+        from importlib.metadata import version
+
+        return version("model-serving-minefield")
+    except Exception:
+        return None
+
+
+def _host_hash(parts: Any) -> str | None:
+    """SHA-256 of host:port, so two servers never share a cache entry.
+
+    Only the digest enters the components; the hostname itself is never stored or printed.
+    """
+    try:
+        host = (parts.hostname or "").lower()
+        port = parts.port
+    except ValueError:
+        return None
+    if not host:
+        return None
+    return hashlib.sha256(f"{host}:{port or ''}".encode()).hexdigest()
+
+
 def build_fingerprint(
     *,
     model: str | None = None,
@@ -40,18 +64,21 @@ def build_fingerprint(
 ) -> Fingerprint:
     # Strip hostnames from base_url for privacy — keep only scheme+path shape hint
     url_shape = None
+    host_hash = None
     if base_url:
         try:
             from urllib.parse import urlsplit
 
             parts = urlsplit(base_url)
             url_shape = f"{parts.scheme}://[host]{parts.path}"
+            host_hash = _host_hash(parts)
         except Exception:
             url_shape = "[url]"
 
     components = {
         "model": model,
         "url_shape": url_shape,
+        "host_sha256": host_hash,
         "runtime": runtime,
         "runtime_version": runtime_version,
         "quant": quant,
@@ -60,6 +87,7 @@ def build_fingerprint(
         "tool_mode": tool_mode,
         "generation_settings": dict(generation_settings or {}),
         "minefield_plugin": __version__,
+        "minefield_core": _core_version(),
         "probe_plan_version": PROBE_PLAN_VERSION,
     }
     if extra:
