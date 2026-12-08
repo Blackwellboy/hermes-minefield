@@ -108,7 +108,9 @@ def build_issue_draft(
 ) -> IssueDraft:
     classification = str(artifact.get("classification") or "UNKNOWN")
     symptom = str(artifact.get("observed_symptom") or "unspecified symptom")
-    title = sanitize_issue_body(f"[minefield] {classification}: {symptom}")[:180]
+    # model-serving-minefield's trap intake (form, open-queue gate) keys on a "[trap] " title.
+    prefix = "[trap]" if (target_repo or "").strip().lower() == MINEFIELD_REPO.lower() else "[minefield]"
+    title = sanitize_issue_body(f"{prefix} {classification}: {symptom}")[:180]
     env = sanitize_packet({"environment": dict(environment or {})}).get("environment", {})
     draft = IssueDraft(
         title=title,

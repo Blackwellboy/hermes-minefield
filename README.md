@@ -113,7 +113,7 @@ plugins:
         fingerprint_cache_ttl_days: 30  # older Lite results are stale → UNKNOWN
         incident_retention_days: 90     # default for `prune`
         loop_streak_threshold: 5
-        repo_allowlist: [Blackwellboy/model-serving-minefield, NousResearch/hermes-agent, ggerganov/llama.cpp]
+        repo_allowlist: [Blackwellboy/model-serving-minefield, NousResearch/hermes-agent, ggml-org/llama.cpp]
         # Privacy-first switches, all off by default:
         remote_dedupe: false            # search GitHub for duplicates while drafting
         allow_submit_from_chat: false   # real submission from a chat slash command

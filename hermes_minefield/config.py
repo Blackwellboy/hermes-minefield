@@ -45,7 +45,7 @@ DEFAULT_AUTO_LITE = "false"  # false | true — conservative default
 DEFAULT_REPO_ALLOWLIST: tuple[str, ...] = (
     "Blackwellboy/model-serving-minefield",
     "NousResearch/hermes-agent",
-    "ggerganov/llama.cpp",
+    "ggml-org/llama.cpp",
 )
 
 # key: (default, lo, hi)
@@ -155,7 +155,11 @@ class MinefieldPluginConfig:
 
     @classmethod
     def from_section(cls, section: Mapping[str, Any]) -> MinefieldPluginConfig:
-        allow = section.get("repo_allowlist") or section.get("github_allowlist")
+        # An explicit empty list means "no repo is allowlisted"; only a missing key
+        # falls back to the defaults.
+        allow = section.get("repo_allowlist")
+        if allow is None:
+            allow = section.get("github_allowlist")
         if isinstance(allow, Sequence) and not isinstance(allow, (str, bytes)):
             allow_t = tuple(str(x).strip() for x in allow if valid_repo_name(str(x).strip()))
         else:
