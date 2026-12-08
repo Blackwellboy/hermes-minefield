@@ -18,6 +18,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from ..config import valid_repo_name
 from .approval import ApprovalDecision, evaluate_approval
 from .dedupe import map_github_state
 
@@ -62,7 +63,7 @@ def assert_repo_allowed(
     user_selected: bool,
 ) -> None:
     repo = (repo or "").strip()
-    if not repo or "/" not in repo:
+    if not valid_repo_name(repo):
         raise ValueError("target repo must look like owner/name")
     if user_selected:
         return
@@ -129,6 +130,8 @@ def refresh_issue_status(
     token: str | None = None,
     linked_resolution: str | None = None,
 ) -> dict[str, Any]:
+    if not valid_repo_name(repo):
+        return {"ok": False, "error": "invalid_repo", "status": "UNKNOWN"}
     tok = github_token(token)
     url = f"https://api.github.com/repos/{repo}/issues/{int(number)}"
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "hermes-minefield"}
@@ -175,6 +178,8 @@ def search_issues(
     """Read-only GitHub issue search. Sends only ``repo`` and ``terms``. Never raises."""
     if not terms:
         return {"ok": False, "error": "no_terms", "items": []}
+    if not valid_repo_name(repo):
+        return {"ok": False, "error": "invalid_repo", "items": []}
     q = f"repo:{repo} is:issue in:title " + " ".join(terms)
     url = "https://api.github.com/search/issues?per_page=3&q=" + urllib.parse.quote(q)
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "hermes-minefield"}

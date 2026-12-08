@@ -185,3 +185,42 @@ def test_closed_not_assumed_fixed():
     assert map_github_state("closed") == "CLOSED"
     assert map_github_state("closed", linked_resolution="FIXED") == "FIXED"
     assert map_github_state("open") == "OPEN"
+
+
+@pytest.mark.parametrize(
+    "repo",
+    [
+        "a/b/../../user/repos#",
+        "owner/name/issues",
+        "../x",
+        "owner/..",
+        "owner/na me",
+        "owner/name?x=1",
+        "owner/name#frag",
+        "owner",
+        "",
+        "owner/name repo:other/thing",
+    ],
+)
+def test_malformed_repo_rejected_even_when_user_selected(repo):
+    # The name goes into an authenticated API path (NEON 4.2).
+    with pytest.raises(ValueError):
+        assert_repo_allowed(repo, allowlist=ALLOW, user_selected=True)
+
+
+def test_search_and_refresh_refuse_malformed_repo(monkeypatch):
+    from hermes_minefield.issues import github_client as gc
+
+    def boom(*a, **k):
+        raise AssertionError("no request may be sent")
+
+    monkeypatch.setattr(gc.urllib.request, "urlopen", boom)
+    assert gc.search_issues(repo="a/b in:body x", terms=["foo"])["error"] == "invalid_repo"
+    assert gc.refresh_issue_status(repo="a/b/../../c", number=1)["error"] == "invalid_repo"
+
+
+def test_config_allowlist_drops_malformed_entries():
+    from hermes_minefield.config import MinefieldPluginConfig
+
+    cfg = MinefieldPluginConfig.from_section({"repo_allowlist": ["good/repo", "bad/../x", "a/b c"]})
+    assert cfg.repo_allowlist == ("good/repo",)
