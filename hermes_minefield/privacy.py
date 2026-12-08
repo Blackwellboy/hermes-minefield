@@ -11,9 +11,12 @@ from urllib.parse import urlsplit, urlunsplit
 _SECRET_PATTERNS = [
     re.compile(r"(?i)(api[_-]?key|token|secret|password|authorization)\s*[:=]\s*([^\s,;]+)"),
     re.compile(r"(?i)bearer\s+[a-z0-9\-._~+/]+=*"),
-    re.compile(r"(?i)ghp_[a-z0-9]{20,}"),
+    re.compile(r"(?i)\bgh[pousr]_[a-z0-9]{20,}"),
     re.compile(r"(?i)github_pat_[a-z0-9_]{20,}"),
-    re.compile(r"(?i)sk-[a-z0-9]{20,}"),
+    # OpenAI / Anthropic / OpenRouter style: sk-…, sk-proj-…, sk-ant-…, sk-or-v1-…
+    re.compile(r"(?i)\bsk-[a-z0-9_-]{20,}"),
+    re.compile(r"\bhf_[A-Za-z0-9]{20,}"),
+    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
     re.compile(r"(?i)ssh-rsa\s+[a-z0-9+/=]+"),
     # Future bank-tool plaintext shapes (groundwork; bank access not enabled)
     re.compile(r"(?i)\b(pin|mfa|otp|sms[_-]?code|cvv|security[_-]?answer)\s*[:=]\s*([^\s,;]+)"),
@@ -44,12 +47,24 @@ def strip_url_credentials(url: str) -> str:
         parts = urlsplit(url)
         if parts.username or parts.password:
             netloc = parts.hostname or ""
+            if ":" in netloc:  # IPv6 literal: keep the brackets
+                netloc = f"[{netloc}]"
             if parts.port:
                 netloc = f"{netloc}:{parts.port}"
             return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
     except Exception:
         pass
     return url
+
+
+def url_shape(url: str) -> str:
+    """``scheme://[host]:port/path``: what an issue needs, without the host name or address."""
+    try:
+        parts = urlsplit(url)
+        port = f":{parts.port}" if parts.port else ""
+        return f"{parts.scheme}://[host]{port}{parts.path}"
+    except Exception:
+        return "[url]"
 
 
 def redact_text(text: str, *, keep_ips: bool = False) -> str:
@@ -91,24 +106,22 @@ def sanitize_mapping(data: Mapping[str, Any], *, drop_keys: set[str] | None = No
         "cvv",
         "iban",
     }
+
+    def clean(v: Any) -> Any:
+        if isinstance(v, Mapping):
+            return sanitize_mapping(v, drop_keys=drop_keys)
+        if isinstance(v, str):
+            return redact_text(v)
+        if isinstance(v, (list, tuple)):
+            return [clean(x) for x in v]
+        return v
+
     out: dict[str, Any] = {}
     for k, v in data.items():
         if str(k).lower() in drop:
             out[k] = "[REDACTED]"
             continue
-        if isinstance(v, Mapping):
-            out[k] = sanitize_mapping(v, drop_keys=drop_keys)
-        elif isinstance(v, str):
-            out[k] = redact_text(v)
-        elif isinstance(v, list):
-            out[k] = [
-                sanitize_mapping(x, drop_keys=drop_keys)
-                if isinstance(x, Mapping)
-                else (redact_text(x) if isinstance(x, str) else x)
-                for x in v
-            ]
-        else:
-            out[k] = v
+        out[k] = clean(v)
     return out
 
 
