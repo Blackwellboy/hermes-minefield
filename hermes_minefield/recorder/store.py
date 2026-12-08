@@ -299,16 +299,20 @@ class FlightRecorder:
         size = len(row) if row is not None else 128
         try:
             home = self._home_dir()  # resolved here, on the hook thread, where the profile scope is set
+            persistable = True
         except Exception:
+            # No profile directory: keep the event in memory only. Falling back to Path(".")
+            # wrote recorder segments into whatever the current directory was (a git repo).
             home = Path(".")
-        if event.session_id_hash:
-            self.last_session_hash = event.session_id_hash
-            self._last_hash_by_home[home] = event.session_id_hash
+            persistable = False
         with self._lock:
+            if event.session_id_hash:
+                self.last_session_hash = event.session_id_hash
+                self._last_hash_by_home[home] = event.session_id_hash
             self._buf.append((event, size, home))
             self._approx_bytes += size
             self._trim_locked()
-            if self.persist and row is not None and not self._stop.is_set():
+            if self.persist and persistable and row is not None and not self._stop.is_set():
                 self._pending.append((home, row))
                 if len(self._pending) >= self.FLUSH_BATCH:
                     self._wake.set()
@@ -543,11 +547,12 @@ class FlightRecorder:
         with self._lock:
             self._trim_locked()
             home = self._home_dir()
-            mine = [ev for ev, _, ev_home in self._buf if ev_home == home]
-            oldest = mine[0].ts if mine else None
-            newest = mine[-1].ts if mine else None
+            mine = [(ev, sz) for ev, sz, ev_home in self._buf if ev_home == home]
+            oldest = mine[0][0].ts if mine else None
+            newest = mine[-1][0].ts if mine else None
             in_memory = len(mine)
-            approx = self._approx_bytes
+            # This profile's share, not the whole shared-gateway process.
+            approx = sum(sz for _, sz in mine)
         files = [self._path] if self._path is not None else persisted_files(self._dir())
         pbytes = 0
         n = 0

@@ -80,3 +80,34 @@ def test_freeze_and_current_session_never_cross_profiles(tmp_path, monkeypatch):
     assert _in_profile("alpha", r.current_session_hash) == "sa"
     assert _in_profile("beta", r.current_session_hash) == "sb"
     assert _in_profile("alpha", r.stats).events_in_memory == 1
+
+
+def test_stats_bytes_are_this_profiles_only(tmp_path, monkeypatch):
+    # NEON 4.13: approx_bytes was the whole shared-gateway process.
+    _two_profiles(tmp_path, monkeypatch)
+    r = FlightRecorder(persist=False)
+    for i in range(5):
+        _in_profile("alpha", r.record, RecorderEvent(type="tool.executed", tool_name="a", event_id=f"a{i}"))
+    _in_profile("beta", r.record, RecorderEvent(type="tool.executed", tool_name="b", event_id="b0"))
+    a = _in_profile("alpha", r.stats)
+    b = _in_profile("beta", r.stats)
+    assert a.events_in_memory == 5 and b.events_in_memory == 1
+    assert b.approx_bytes < a.approx_bytes
+
+
+def test_unresolvable_profile_never_writes_to_the_current_directory(tmp_path, monkeypatch):
+    # NEON 4.13: a failing profile lookup fell back to Path("."), i.e. the CWD.
+    monkeypatch.chdir(tmp_path)
+
+    def boom(self):
+        raise RuntimeError("no profile")
+
+    monkeypatch.setattr(FlightRecorder, "_home_dir", boom)
+    r = FlightRecorder(persist=True)
+    try:
+        r.record(RecorderEvent(type="tool.executed", tool_name="a", event_id="x"))
+        r.request_flush()
+        time.sleep(0.3)
+    finally:
+        r.stop()
+    assert not list(tmp_path.rglob("events-*"))
