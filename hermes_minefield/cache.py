@@ -78,5 +78,9 @@ def clear_cache() -> int:
 
 
 def is_fresh(entry: CacheEntry, *, ttl_days: int = 30) -> bool:
-    age = time.time() - float(entry.checked_at)
-    return age <= ttl_days * 86400
+    try:
+        age = time.time() - float(entry.checked_at)
+    except (TypeError, ValueError):
+        return False
+    # A timestamp in the future (clock skew, hand-edited cache) is not evidence of freshness.
+    return -300 <= age <= ttl_days * 86400
