@@ -187,12 +187,16 @@ def rule_tool_loop(s: AnalysisSignals, ctx: RuleContext) -> ClassificationResult
 
 
 def rule_failure_storm(s: AnalysisSignals, ctx: RuleContext) -> ClassificationResult | None:
-    if not s.failed_by_tool:
+    # Qualify each tool first, then pick the worst: a tool failing 5/5 must not be hidden
+    # by another that failed 6/100.
+    storms = []
+    for name, failed in s.failed_by_tool.items():
+        executed = max(failed, s.executed_by_tool.get(name, 0))
+        if failed >= 5 and failed >= 0.5 * executed:
+            storms.append((failed, failed / executed, name, executed))
+    if not storms:
         return None
-    tool, n_failed = max(s.failed_by_tool.items(), key=lambda kv: kv[1])
-    n_exec = max(n_failed, s.executed_by_tool.get(tool, 0))
-    if n_failed < 5 or n_failed < 0.5 * n_exec:
-        return None
+    n_failed, _, tool, n_exec = max(storms)
     return _result(
         "failure_storm",
         classification=TOOL_BUG,
@@ -232,16 +236,17 @@ def rule_not_dispatched(s: AnalysisSignals, ctx: RuleContext) -> ClassificationR
 
 
 def rule_slow_model(s: AnalysisSignals, ctx: RuleContext) -> ClassificationResult | None:
-    p95 = percentile(s.api_latency_ms, 0.95) if len(s.api_latency_ms) >= 3 else None
-    t95 = percentile(s.api_ttft_ms, 0.95) if len(s.api_ttft_ms) >= 3 else None
+    n_lat, n_ttft = len(s.api_latency_ms), len(s.api_ttft_ms)
+    p95 = percentile(s.api_latency_ms, 0.95) if n_lat >= 3 else None
+    t95 = percentile(s.api_ttft_ms, 0.95) if n_ttft >= 3 else None
     slow = (p95 is not None and p95 > SLOW_P95_MS) or (t95 is not None and t95 > SLOW_TTFT_P95_MS)
     if not slow:
         return None
     parts = []
     if p95 is not None:
-        parts.append(f"p95 latency {p95 / 1000:.0f}s")
+        parts.append(f"p95 latency {p95 / 1000:.0f}s over {n_lat} responses")
     if t95 is not None:
-        parts.append(f"p95 TTFT {t95 / 1000:.0f}s")
+        parts.append(f"p95 TTFT {t95 / 1000:.0f}s over {n_ttft} responses")
     return _result(
         "slow_model",
         classification=PERFORMANCE_CONTENTION,
@@ -251,7 +256,7 @@ def rule_slow_model(s: AnalysisSignals, ctx: RuleContext) -> ClassificationResul
         serving_failure=True,
         is_engineering_bug=False,
         confidence="MEDIUM",
-        observed_symptom=", ".join(parts) + f" over {len(s.api_latency_ms)} responses.",
+        observed_symptom=", ".join(parts) + ".",
     )
 
 
