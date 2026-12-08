@@ -46,3 +46,23 @@ def test_secrets_redacted():
 
 def test_arg_fingerprint_stable():
     assert arg_fingerprint({"a": 1, "b": 2}) == arg_fingerprint({"b": 2, "a": 1})
+
+
+def test_from_dict_rejects_non_finite_and_bool_values():
+
+    now = time.time()
+    assert RecorderEvent.from_dict({"type": "tool.executed", "ts": "nan"}, now=now) is None
+    assert RecorderEvent.from_dict({"type": "tool.executed", "ts": float("inf")}, now=now) is None
+    ev = RecorderEvent.from_dict(
+        {"type": "api.response", "ts": now - 1, "wall_ms": "nan", "http_status": True}, now=now
+    )
+    assert ev is not None and ev.http_status is None
+    assert ev.wall_ms is None
+
+
+def test_legacy_row_without_event_id_has_a_stable_identity():
+    now = time.time()
+    row = {"type": "tool.executed", "ts": now - 5, "tool_name": "t"}
+    a = RecorderEvent.from_dict(dict(row), now=now)
+    b = RecorderEvent.from_dict(dict(row), now=now)
+    assert a.identity() == b.identity() and a.identity().startswith("meta:")

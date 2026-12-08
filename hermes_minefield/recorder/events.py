@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 import uuid
 from dataclasses import dataclass, field, fields
@@ -129,8 +130,8 @@ class RecorderEvent:
         except (TypeError, ValueError):
             return None
         now = time.time() if now is None else now
-        # Reject clearly broken timestamps (far future / non-positive)
-        if ts <= 0 or ts > now + 300:
+        # Reject clearly broken timestamps (far future / non-positive / NaN / inf)
+        if not math.isfinite(ts) or ts <= 0 or ts > now + 300:
             return None
 
         def _opt_str(key: str) -> str | None:
@@ -142,21 +143,24 @@ class RecorderEvent:
 
         def _opt_int(key: str) -> int | None:
             v = raw.get(key)
-            if v is None:
+            if v is None or isinstance(v, bool):
                 return None
             try:
                 return int(v)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 return None
 
         def _opt_float(key: str) -> float | None:
             v = raw.get(key)
             if v is None:
                 return None
+            if isinstance(v, bool):
+                return None
             try:
-                return float(v)
+                f = float(v)
             except (TypeError, ValueError):
                 return None
+            return f if math.isfinite(f) else None
 
         def _opt_bool(key: str) -> bool | None:
             v = raw.get(key)
@@ -170,7 +174,9 @@ class RecorderEvent:
         if not isinstance(extra, dict):
             extra = {}
 
-        eid = _opt_str("event_id") or uuid.uuid4().hex[:16]
+        # A legacy row without an id keeps "" so identity() falls back to its deterministic
+        # metadata key; a random id would make the same row look new on every read.
+        eid = _opt_str("event_id") or ""
         return cls(
             type=etype,
             ts=ts,

@@ -56,6 +56,28 @@ def test_auto_lite_starts_once_per_process(tmp_hermes_home, fresh_auto_lite):
     assert len(started) == 1
 
 
+def test_auto_lite_starts_once_per_profile_in_the_callers_context(tmp_path, monkeypatch, fresh_auto_lite):
+    # NEON 4.13: one process-wide flag meant the first profile on a shared Hermes 0.22
+    # gateway suppressed auto_lite for every other profile, and the thread did not inherit
+    # the profile's context.
+    import contextvars
+
+    marker = contextvars.ContextVar("marker", default="none")
+    seen = []
+    monkeypatch.setattr(auto_lite, "_run", lambda: seen.append(marker.get()))
+    for name in ("a", "b"):
+        home = tmp_path / name
+        home.mkdir()
+        monkeypatch.setenv("HERMES_HOME", str(home))
+        _settings(home, "        auto_lite: true\n")
+        marker.set(name)
+        started = []
+        assert auto_lite.maybe_start(start_thread=started.append) is True
+        assert auto_lite.maybe_start(start_thread=started.append) is False
+        contextvars.Context().run(started[0])  # run from a fresh, empty context, as a thread would
+    assert seen == ["a", "b"]
+
+
 @pytest.mark.parametrize(("slots", "runs"), [(None, False), (1, False), (4, True)])
 def test_auto_lite_only_on_multi_slot(tmp_hermes_home, monkeypatch, slots, runs):
     _settings(tmp_hermes_home, "        auto_lite: true\n")
