@@ -130,6 +130,8 @@ def _clear_cache() -> dict[str, Any]:
 def run_command(args: Any, *, surface: str = "cli") -> dict[str, Any]:
     """Dispatch a parsed namespace. ``surface`` is "cli" or "slash"."""
     cmd = getattr(args, "minefield_command", None)
+    if cmd:
+        cmd = menu.translate([cmd])[0]  # a menu number given to the CLI
     if not cmd or cmd == "menu":
         return {"ok": True, "text": menu.render()}
     if cmd == "help":

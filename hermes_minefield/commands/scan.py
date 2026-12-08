@@ -61,5 +61,7 @@ def run_scan(*, paths: list[str] | None = None, surface: str = "cli") -> dict[st
         "scanned": targets,
         "accepted_paths": report.get("accepted_paths"),
         "findings": len(report.get("findings") or []),
+        # The count above stays for compatibility; --json readers get the findings too.
+        "finding_list": list(report.get("findings") or []),
         "text": shown(render_scan(report, titles, stream=io.StringIO()).rstrip()),
     }

@@ -39,5 +39,6 @@ def run_guide(*, symptom: list[str] | str | None = None, limit: int = 5) -> dict
         "ok": True,
         "symptom": text,
         "matches": len(result.get("matches") or []),
+        "match_list": list(result.get("matches") or []),
         "text": rendered.rstrip(),
     }
