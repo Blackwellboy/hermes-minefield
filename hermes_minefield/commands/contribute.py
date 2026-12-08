@@ -3,7 +3,8 @@
 Publication is always a deliberate human step:
 - a draft is saved with the SHA-256 of its exact title, body and target repo;
   ``--submit-draft`` sends exactly those bytes there (tampered drafts are refused);
-- real submission needs ``--i-approve-submit --submit``; from a chat surface it
+- real submission needs ``--submit-draft <id> --i-approve-submit --submit`` on a
+  draft already previewed (a one-shot ``--github ... --submit`` only previews); from a chat surface it
   is refused unless ``allow_submit_from_chat`` is set (gateway rooms);
 - remote duplicate search is opt-in and prints the terms before sending them.
 """
@@ -333,7 +334,21 @@ def run_contribute(
             result["body_sha256"] = draft.body_sha256
             result["target_repo"] = repo
 
-            if approve or user_reply:
+            if (approve or user_reply) and not dry_run:
+                # The approval in this same command was given before the preview above
+                # existed. A real send needs a second, separate step on the saved draft.
+                lines += [
+                    "",
+                    "Not sent: approve the draft after reading it. Review the preview above, then run:",
+                    f"  hermes minefield contribute --submit-draft {draft_id} --i-approve-submit --submit",
+                ]
+                result["submit"] = {
+                    "submitted": False,
+                    "url": None,
+                    "error": "blocked:preview_before_submit",
+                    "dry_run": True,
+                }
+            elif approve or user_reply:
                 _submit(
                     draft,
                     lines=lines,

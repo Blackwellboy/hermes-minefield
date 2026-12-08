@@ -222,3 +222,15 @@ def test_model_can_still_never_approve(loop_incident, github):
     out = run_contribute(submit_draft=preview["draft_id"], user_reply="yes", from_model=True, dry_run=False)
     assert out["submit"]["error"] == "blocked:MODEL_CAN_APPROVE_UPLOAD=NO"
     assert fake.requests == []
+
+
+def test_one_shot_github_submit_only_previews(loop_incident, github):
+    # NEON 4.11: --github --i-approve-submit --submit in one command sent an issue the
+    # user had never seen. The real send needs --submit-draft on the previewed draft.
+    fake = github({"html_url": f"https://github.com/{REPO}/issues/7"})
+    out = run_contribute(incident_id=loop_incident, github=True, approve=True, dry_run=False)
+    assert fake.requests == []
+    assert out["submit"]["submitted"] is False
+    assert f"--submit-draft {out['draft_id']}" in out["text"]
+    sent = run_contribute(submit_draft=out["draft_id"], approve=True, dry_run=False)
+    assert sent["submit"]["submitted"] is True and len(fake.requests) == 1
