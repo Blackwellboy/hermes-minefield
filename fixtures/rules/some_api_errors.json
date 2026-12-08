@@ -1,0 +1,14 @@
+{
+  "about": "2 HTTP 500s and nothing else: below the server_errors threshold, so UNKNOWN, never aligned/PASS",
+  "expected": {
+    "classification": "UNKNOWN",
+    "rule": "some_api_errors"
+  },
+  "events": [
+    {
+      "repeat": 2,
+      "type": "api.error",
+      "http_status": 500
+    }
+  ]
+}

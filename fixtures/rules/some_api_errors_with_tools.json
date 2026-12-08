@@ -1,0 +1,17 @@
+{
+  "about": "aligned tool calls plus one 429: the 429 keeps it from being aligned/PASS",
+  "expected": {
+    "classification": "UNKNOWN",
+    "rule": "some_api_errors"
+  },
+  "events": [
+    {
+      "repeat": 3,
+      "each": [
+        {"type": "tool.requested", "tool_name": "read_file", "extra": {"tool_call_id_hash": "c{i}"}},
+        {"type": "tool.executed", "tool_name": "read_file", "tool_arg_fingerprint": "a{i}", "result_fingerprint": "r{i}", "extra": {"tool_call_id_hash": "c{i}"}}
+      ]
+    },
+    {"type": "api.error", "http_status": 429}
+  ]
+}

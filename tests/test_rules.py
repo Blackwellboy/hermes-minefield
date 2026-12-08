@@ -73,3 +73,14 @@ def test_streak_signal_value():
     _, events = load("tool_loop_idempotent")
     s = compute_signals(events)
     assert (s.longest_streak, s.streak_tool) == (6, "read_file")
+
+
+def test_api_errors_never_produce_aligned_pass():
+    # NEON 4.3: 1-2 errors (below every storm threshold) used to read "no errors" / PASS.
+    from hermes_minefield.commands.wtf import incident_verdict
+
+    for status in (500, 429, 400, 404, 413, 422, None):
+        events = [RecorderEvent(ts=time.time() - 1, type="api.error", http_status=status)]
+        result = classify(compute_signals(events))
+        assert result.rule != "aligned", status
+        assert incident_verdict(result.classification, len(events))[0] != "PASS", status
