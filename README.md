@@ -1,6 +1,5 @@
 # hermes-minefield
 
-> **Taking over this project?** See [HANDOFF.md](HANDOFF.md) ("Handoff for Aaron's agent").
 
 
 A standalone **Hermes Agent plugin** that brings [Model Serving Minefield](https://github.com/Blackwellboy/model-serving-minefield) into Hermes without modifying Hermes core.
