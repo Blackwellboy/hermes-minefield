@@ -10,14 +10,18 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-# Canonical allowlisted destinations (recommendation candidates only).
+# Canonical destinations (recommendation candidates only).
+# Hermes's tracker is never a default target: an incident the recorder blames on Hermes
+# (a tool hang, a loop, a denied approval) is often a third-party tool or a small model,
+# and a plugin must not funnel auto-drafted reports there. The user can still name it
+# with --repo after checking the bug reproduces without plugins.
 REPO_HERMES = "NousResearch/hermes-agent"
 # llama.cpp moved from ggerganov/ to the ggml-org organisation; the API does not follow
 # the rename for an issue POST.
 REPO_LLAMA = "ggml-org/llama.cpp"
 REPO_MINEFIELD = "Blackwellboy/model-serving-minefield"
 
-DEFAULT_ALLOWLIST = (REPO_HERMES, REPO_LLAMA, REPO_MINEFIELD)
+DEFAULT_ALLOWLIST = (REPO_LLAMA, REPO_MINEFIELD)
 
 HERMES_CLASSIFICATIONS = frozenset(
     {
@@ -95,8 +99,6 @@ def recommend_target_repo(
     # Explicit contribution kind overrides soft classification hints.
     if kind in {"minefield_trap", "trap", "2"}:
         return _ok(REPO_MINEFIELD, "contribution_kind=minefield_trap", "HIGH")
-    if kind in {"product_bug", "product", "engineering", "1"} and cls in HERMES_CLASSIFICATIONS:
-        return _ok(REPO_HERMES, "hermes_engineering_bug+kind=product", "HIGH")
 
     if cls in AMBIGUOUS_CLASSIFICATIONS or not cls:
         return TargetRecommendation(
@@ -110,7 +112,13 @@ def recommend_target_repo(
         return _ok(REPO_MINEFIELD, f"classification={cls}", "HIGH")
 
     if cls in HERMES_CLASSIFICATIONS:
-        return _ok(REPO_HERMES, f"hermes_owned classification={cls}", "HIGH")
+        return TargetRecommendation(
+            None,
+            True,
+            f"hermes_side classification={cls}: no automatic target; check it reproduces "
+            "with plugins disabled, then file it yourself",
+            "NONE",
+        )
 
     if cls in LLAMA_CLASSIFICATIONS:
         return _ok(REPO_LLAMA, f"runtime/server classification={cls}", "MEDIUM")

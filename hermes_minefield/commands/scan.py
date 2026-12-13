@@ -41,8 +41,9 @@ def run_scan(*, paths: list[str] | None = None, surface: str = "cli") -> dict[st
     home = str(hermes_home())
 
     def shown(text: str) -> str:
-        # Chat output can be shared: show the Hermes home as $HERMES_HOME, not the user's path.
-        return text.replace(home, "$HERMES_HOME") if surface != "cli" else text
+        # Scan output gets pasted into chats and issues: show the Hermes home as
+        # $HERMES_HOME, not the user's absolute path (terminal and chat alike).
+        return text.replace(home, "$HERMES_HOME")
 
     report = scan(targets)
     if not report.get("accepted_paths"):

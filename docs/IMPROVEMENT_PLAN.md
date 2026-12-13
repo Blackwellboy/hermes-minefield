@@ -623,13 +623,13 @@ Principles: hooks are pure mappers; all I/O happens off the hot path; every clas
 - [ ] **T6.3 Release v0.2.0**
   - **Do:** When every task above is ticked, bump the version to `0.2.0`, run the full gate and the e2e suite, and create the tag `v0.2.0` and a GitHub release with the CHANGELOG entry. **The owner creates the tag.** The executor prepares the PR and a release-notes draft only.
   - **Accept:** The release exists, and CI is green on the tagged commit.
-  - *Status:* prepared. Version is 0.2.0 everywhere, and the CHANGELOG entry is written. **Waiting on the owner** to run Gate A on a real install, then tag `v0.2.0` and publish the release.
+  - *Status:* 0.2.0 was never tagged. 0.2.1 is the release candidate (2026-12-08): version is 0.2.1 everywhere and the CHANGELOG entry is written. **Waiting on the owner** to run Gate A on a real install, tag `v0.2.1`, publish the release, and put the tag's full commit SHA in place of `<release-sha>` in the CHANGELOG and README.
 
 - [ ] **T6.4 Hermes plugin catalog submission** 🔒 *Needs written owner approval before starting.*
   - **Why:** This is the proper way into Hermes. The catalog is human-reviewed and pins an exact SHA, and users get `hermes plugins install hermes-minefield`. Upstreaming into Hermes core isn't needed and isn't recommended: Minefield is framework-neutral, and this plugin is the adapter.
   - **Do (after approval):**
     1. Read `plugin-catalog/README.md` in hermes-agent at the then-current `main` for the exact checklist.
-    2. Draft `plugin-catalog/hermes-minefield.yaml`: `name`, `repo`, `sha` = the full 40-hex SHA of the `v0.2.0` tag commit, `tier: community`, `category: tools`, `maintainer: Blackwellboy`, `version: "0.2.0"`, `requires_hermes` matching the manifest, and `capabilities` matching the manifest.
+    2. Draft `plugin-catalog/hermes-minefield.yaml`: `name`, `repo`, `sha` = the full 40-hex SHA of the `v0.2.1` tag commit, `tier: community`, `category: tools`, `maintainer: Blackwellboy`, `version: "0.2.1"`, `requires_hermes` matching the manifest, and `capabilities` matching the manifest.
     3. Hand the YAML and a PR description to the owner. **The owner opens the PR**, because catalog admission requires the PR author to own the plugin repo.
   - **Accept:** The owner has a ready-to-submit entry, and `hermes plugins validate` is green at the pinned SHA.
 

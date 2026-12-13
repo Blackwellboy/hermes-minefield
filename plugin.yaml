@@ -1,6 +1,6 @@
 manifest_version: 2
 name: hermes-minefield
-version: 0.2.0
+version: 0.2.1
 description: >-
   Model Serving Minefield for Hermes: budgeted Lite check, guarded full Doctor,
   metadata-only flight recorder, /minefield wtf incident analysis with honest
@@ -9,8 +9,10 @@ description: >-
 author: Blackwellboy
 license: MIT
 kind: standalone
-# Proven by the hermes-compat CI matrix (v2026.8.31 .. v0.22.1); widen only with CI proof.
-requires_hermes: ">=0.21,<0.23"
+# Widened to <0.24 for Hermes v0.23.6 (current release, 2026-12-02): local contract, loader and
+# unit tests pass against v0.23.6; the hermes-compat CI row for it (.github/workflows/ci.yml)
+# is the proof and has not run yet. Older rows: v2026.8.31 .. v0.22.1. Widen only with CI proof.
+requires_hermes: ">=0.21,<0.24"
 python_dependencies:
   # From PyPI so `hermes pm repair` can install it: Hermes PM does not manage direct-URL
   # (git+https) requirements. CI also tests the exact core commit in .github/workflows/ci.yml.

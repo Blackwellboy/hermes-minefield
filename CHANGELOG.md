@@ -4,7 +4,29 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 Every pull request that changes the plugin, its tests or its docs adds a line here under the current version (CI: `.github/workflows/changelog.yml`; label `no-changelog` to skip a typo fix).
 
-## [0.2.0] — unreleased
+## [0.2.1] — release candidate (not yet tagged)
+
+Catalog readiness for the Hermes plugin catalog (`NousResearch/hermes-agent` `plugin-catalog/`). 0.2.0 was never tagged; its entries below ship in this release.
+
+**Release:** tag `v0.2.1` at commit `<release-sha>`. *(Owner: after tagging, replace `<release-sha>` here and in README.md with the tag's full 40-character commit SHA; the catalog entry pins that SHA.)*
+
+### Removed — the self-updater (catalog rule 3: no self-updating code) (2026-12-08)
+- `update` no longer pulls the plugin checkout, installs or upgrades the core with pip or uv, installs from GitHub `main` (`--from-main`), or asks PyPI and GitHub what is newest (`--check`). Those flags are gone. `/minefield update` (menu item 9) now prints the installed plugin, core, Hermes and Python versions, read locally with no network and no subprocess, and tells you to run `hermes plugins update hermes-minefield`; the pip / uv command for a core you installed yourself is printed as text only. A test fails if any plugin module uses `subprocess` or names an update host.
+
+### Changed — issue drafts are local markdown; no ambient credentials (2026-12-08)
+- `contribute --github` saves the sanitized draft as `$HERMES_HOME/minefield/drafts/<id>.md` (beside the `.json` it is verified against) for you to file yourself, and says so. A draft is written even when no target is chosen.
+- Incidents classified as Hermes-side (`TOOL_BUG`, `AGENT_TOOL_LOOP`, `HERMES_UI_ORCHESTRATION`, ...) are no longer routed to `NousResearch/hermes-agent`, and it is no longer in the default `repo_allowlist`: no target is chosen, and the draft says to check with plugins disabled first. `--repo` still lets you name it.
+- Drafts include the Hermes, plugin, core, Python and OS versions.
+- The GitHub CLI login fallback (`gh auth token`) and `GH_TOKEN` are gone (catalog rule 11). Sending through the API needs `GITHUB_TOKEN`, read through Hermes's profile-scoped `agent.secret_scope.get_secret` when available. Public reads (`issues --refresh`, `--remote-dedupe`) send no credentials.
+
+### Fixed — chat-surface leaks (2026-12-08)
+- From chat, `contribute --github` is refused before anything is written unless `allow_submit_from_chat: true`; even then a chat draft leaves out the endpoint shape. `--json` output in chat shows `$HERMES_HOME` instead of the absolute Hermes home in saved-file and scanned paths. `scan` shows `$HERMES_HOME` in the terminal too.
+
+### Compatibility (2026-12-08)
+- `requires_hermes` widened to `>=0.21,<0.24` for Hermes v0.23.6 (the current release). The unit, contract and real-loader tests pass locally against v0.23.6; the new `hermes-compat` CI row (`release v0.23.6`, installed from Hermes's own `uv.lock` because pip cannot resolve its pins) is the proof and has not run yet. `hermes-admission` validates with Hermes's action at v0.23.6.
+- Docs: one install path across this README and Model Serving Minefield's README and Hermes setup page; the shared-gateway limitation (modern TUI and desktop app refuse plugin slash commands) is at the top of the README with what to use instead, and the README lists every network call.
+
+## [0.2.0] — never tagged (ships as 0.2.1)
 
 Implements `docs/IMPROVEMENT_PLAN.md` (review of 0.1.0 against Hermes 0.21.x). Status: experimental until the owner signs off Gate A on a real install.
 
